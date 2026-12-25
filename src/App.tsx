@@ -12,7 +12,7 @@ import AdminPanel from './components/admin/AdminPanel';
 import MatchDetailsModal from './components/MatchDetailsModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { AppProvider, useAppContext } from './AppContext';
-import { AnimatePresence } from 'motion/react';
+import { AnimatePresence, MotionConfig } from 'motion/react';
 
 function LoadingScreen() {
   return (
@@ -60,9 +60,11 @@ export default function App() {
 
   return (
     <ErrorBoundary>
+      <MotionConfig reducedMotion="user">
       <AppProvider>
         <AppContent showAdmin={showAdmin} setShowAdmin={setShowAdmin} />
       </AppProvider>
+      </MotionConfig>
     </ErrorBoundary>
   );
 }
