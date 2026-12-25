@@ -1,53 +1,61 @@
-import { motion } from 'motion/react';
+import { useState } from 'react';
+import { ArrowUpRight } from 'lucide-react';
 import { useAppContext } from '../AppContext';
+import SectionHeading from './ui/SectionHeading';
+
+function SponsorLogo({ name, url }: { name: string; url: string }) {
+  const [failed, setFailed] = useState(''); // the URL that failed, so a new logo gets retried
+  return (
+    <div className="flex h-28 items-center justify-center">
+      {url && url !== failed ? (
+        <img src={url} alt={name} className="max-h-full max-w-full object-contain" referrerPolicy="no-referrer" onError={() => setFailed(url)} />
+      ) : (
+        <span className="text-sm text-muted">No logo available</span>
+      )}
+    </div>
+  );
+}
 
 export default function Sponsors() {
   const { sponsors } = useAppContext();
 
   return (
-    <section id="sponsors" className="py-12 sm:py-24 relative bg-[#0A0A0B] border-y border-white/10">
-      <div className="max-w-7xl mx-auto px-4 sm:px-8 w-full">
-        <div className="flex flex-col mb-16">
-          <h3 className="text-xs tracking-[0.3em] uppercase opacity-50 mb-6 flex items-center gap-2 text-white">
-            <span className="w-4 h-[1px] bg-white/30"></span> Official Partners
-          </h3>
-          <h2 className="text-4xl md:text-6xl font-black tracking-tighter uppercase italic text-white leading-none">
-            SUPPORTING<br/>THE FUTURE
-          </h2>
-        </div>
+    <section id="sponsors" className="scroll-mt-20 border-t border-line bg-surface py-12 sm:py-20">
+      <div className="mx-auto w-full max-w-7xl px-safe lg:px-8">
+        <SectionHeading title="Sponsors" />
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-          {sponsors.map((sponsor, index) => (
-            <motion.a
-              key={sponsor.id}
-              href={sponsor.websiteUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              initial={{ opacity: 0, y: 20 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              transition={{ delay: index * 0.1 }}
-              className="group block relative bg-white/5 border border-white/10 p-8 overflow-hidden hover:bg-white/10 transition-colors"
-            >
-              <div className="absolute top-0 right-0 p-4">
-                <span className="text-[10px] tracking-[0.2em] font-mono text-yellow-500 border border-yellow-500/20 px-2 py-1 uppercase bg-yellow-500/10 backdrop-blur-sm">
-                  {sponsor.tier}
-                </span>
-              </div>
-              
-              <div className="w-full h-32 mb-8 flex items-center justify-center opacity-60 grayscale group-hover:grayscale-0 group-hover:opacity-100 transition-all duration-500 mix-blend-luminosity group-hover:mix-blend-normal">
-                <img src={sponsor.logoUrl} alt={sponsor.name} className="max-h-full max-w-full object-contain" />
-              </div>
-              
-              <div className="border-t border-white/10 pt-4 flex items-center justify-between">
-                <h4 className="font-bold text-xl tracking-tighter text-white group-hover:text-yellow-500 transition-colors">{sponsor.name}</h4>
-                <svg className="w-5 h-5 opacity-0 -translate-x-4 group-hover:opacity-100 group-hover:translate-x-0 transition-all text-yellow-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 5l7 7m0 0l-7 7m7-7H3" />
-                </svg>
-              </div>
-            </motion.a>
-          ))}
-        </div>
+        {sponsors.length === 0 ? (
+          <p className="rounded-md border border-line bg-raised p-6 text-sm text-muted">No sponsors have been listed yet.</p>
+        ) : (
+          <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {sponsors.map(sponsor => {
+              const body = (
+                <>
+                  <SponsorLogo name={sponsor.name} url={sponsor.logoUrl} />
+                  <div className="mt-4 flex items-end justify-between gap-3 border-t border-line pt-3">
+                    <div className="min-w-0">
+                      <h3 className="break-words font-display text-lg font-semibold text-text">{sponsor.name}</h3>
+                      <p className="text-xs text-accent">{sponsor.tier} sponsor</p>
+                    </div>
+                    {sponsor.websiteUrl && <ArrowUpRight className="size-5 shrink-0 text-muted" aria-hidden="true" />}
+                  </div>
+                </>
+              );
+              const card = 'block h-full rounded-md border border-line bg-raised p-5';
+              return (
+                <li key={sponsor.id} className="min-w-0">
+                  {sponsor.websiteUrl ? (
+                    <a href={sponsor.websiteUrl} target="_blank" rel="noopener noreferrer" className={`${card} transition-colors hover:border-accent`}>
+                      {body}
+                    </a>
+                  ) : (
+                    <div className={card}>{body}</div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
       </div>
     </section>
   );

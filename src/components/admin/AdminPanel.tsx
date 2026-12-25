@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
-import { LogOut } from 'lucide-react';
+import { LogOut, X } from 'lucide-react';
 import { useAppContext } from '../../AppContext';
+import { isFirebaseConfigured } from '../../firebase';
+import Button from '../ui/Button';
+import Field from '../ui/Field';
 import TournamentTab from './tabs/TournamentTab';
 import MatchesTab from './tabs/MatchesTab';
 import TeamsTab from './tabs/TeamsTab';
@@ -46,144 +48,83 @@ export default function AdminPanel({ onClose }: { onClose: () => void }) {
 
   if (!adminUser) {
     return (
-      <motion.div
-        initial={{ opacity: 0, scale: 0.95 }}
-        animate={{ opacity: 1, scale: 1 }}
-        exit={{ opacity: 0, scale: 0.95 }}
-        className="fixed inset-0 z-[100] bg-[#0A0A0B]/95 backdrop-blur-xl flex items-center justify-center p-4"
-      >
-        <div className="w-full max-w-sm bg-[#0A0A0B] border border-white/20 p-8 relative">
-          <button onClick={onClose} className="absolute top-4 right-4 text-white/50 hover:text-white transition-colors">✕</button>
-          <div className="mb-8 text-center">
-            <h2 className="text-2xl font-black italic tracking-tighter text-white mb-2">COMMAND CENTER</h2>
-            <p className="text-xs font-mono uppercase tracking-widest opacity-50">Admin authentication required</p>
+      <div data-admin-root className="px-safe fixed inset-0 z-[100] flex overflow-y-auto bg-surface py-4">
+        <div className="m-auto w-full min-w-0 max-w-sm rounded-lg border border-line bg-raised p-5">
+          <div className="mb-6 flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="font-display text-xl font-semibold">Admin sign in</h2>
+              <p className="text-sm text-muted">Admin authentication required</p>
+            </div>
+            <Button variant="ghost" className="shrink-0 !px-0" aria-label="Close" onClick={onClose}>
+              <X aria-hidden="true" size={20} />
+            </Button>
           </div>
           <form onSubmit={handleLogin} className="space-y-4">
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="w-full bg-white/5 border border-white/20 px-4 py-3 text-white focus:outline-none focus:border-yellow-500 font-mono h-11"
-              placeholder="EMAIL"
-              autoFocus
-              required
-            />
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className={`w-full bg-white/5 border ${authError ? 'border-red-500' : 'border-white/20'} px-4 py-3 text-white focus:outline-none focus:border-yellow-500 font-mono h-11`}
-              placeholder="PASSWORD"
-              required
-            />
-            {authError && (
-              <p className="text-red-500 text-[10px] uppercase tracking-widest">{authError}</p>
-            )}
-            <button
-              type="submit"
-              disabled={isLoggingIn}
-              className="w-full bg-white text-black font-black uppercase tracking-tighter py-3 h-11 hover:bg-yellow-500 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {isLoggingIn ? 'AUTHENTICATING...' : 'Access Control'}
-            </button>
+            <Field label="Email" type="email" value={email} onChange={e => setEmail(e.target.value)} autoComplete="username" autoFocus required />
+            <Field label="Password" type="password" value={password} onChange={e => setPassword(e.target.value)} autoComplete="current-password" error={authError ?? undefined} required />
+            <Button type="submit" className="w-full" disabled={isLoggingIn}>
+              {isLoggingIn ? 'Signing in...' : 'Sign in'}
+            </Button>
           </form>
         </div>
-      </motion.div>
+      </div>
     );
   }
 
   return (
-    <motion.div
-      initial={{ opacity: 0, scale: 0.95 }}
-      animate={{ opacity: 1, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.95 }}
-      className="fixed inset-0 z-[100] bg-[#0A0A0B]/95 backdrop-blur-xl overflow-y-auto"
-    >
-      <div className="max-w-5xl mx-auto w-full bg-[#0A0A0B] min-h-screen flex flex-col relative">
-        <div className="absolute top-0 right-0 w-64 h-64 bg-red-500/10 blur-3xl rounded-full pointer-events-none -translate-y-1/2 translate-x-1/2"></div>
-
-        {/* Header */}
-        <div className="flex justify-between items-center border-b border-white/10 px-4 sm:px-8 py-4 sm:py-6 relative z-10 flex-shrink-0">
-          <div className="flex items-center gap-3 sm:gap-4">
-            <span className="w-3 h-3 rounded-full bg-red-500 animate-pulse flex-shrink-0"></span>
-            <h2 className="text-xl sm:text-3xl font-black italic tracking-tighter text-white">COMMAND CENTER</h2>
-          </div>
-          <div className="flex items-center gap-2 sm:gap-3">
-            {/* Dummy data toggle */}
-            <button
-              onClick={() => setUseDummyData(!useDummyData)}
-              title={useDummyData ? 'Switch to Firebase data' : 'Switch to demo/dummy data'}
-              className={`flex items-center gap-2 text-xs font-mono border px-3 py-2 transition-colors ${
-                useDummyData
-                  ? 'border-yellow-500/60 text-yellow-400 hover:border-yellow-400'
-                  : 'border-white/20 text-white/40 hover:text-white/70'
-              }`}
-            >
-              <span className="hidden sm:inline uppercase tracking-widest">Demo</span>
-              <span className={`relative inline-flex w-8 h-4 rounded-full transition-colors flex-shrink-0 ${useDummyData ? 'bg-yellow-500' : 'bg-white/20'}`}>
-                <span className={`absolute top-0.5 w-3 h-3 rounded-full bg-white transition-transform ${useDummyData ? 'translate-x-4' : 'translate-x-0.5'}`} />
-              </span>
-            </button>
-            <span className="hidden sm:block text-[10px] font-mono text-white/40 truncate max-w-[160px]">{adminUser.email}</span>
-            <button
-              onClick={handleSignOut}
-              className="flex items-center gap-2 text-xs font-mono border border-white/20 px-3 py-2 hover:bg-white/10 transition-colors text-white/70 hover:text-white"
-              title="Sign out"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline uppercase tracking-widest">Sign Out</span>
-            </button>
-            <button
-              onClick={onClose}
-              className="text-xs uppercase tracking-widest font-mono border border-white/20 px-3 sm:px-4 py-2 hover:bg-white hover:text-black transition-colors text-white"
-            >
-              Close
-            </button>
-          </div>
-        </div>
-
-        {/* Tab Navigation */}
-        <div className="border-b border-white/10 flex-shrink-0 relative z-10">
-          <div className="overflow-x-auto">
-            <div className="flex whitespace-nowrap px-4 sm:px-8">
-              {TABS.map(tab => (
-                <button
-                  key={tab.id}
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`px-4 sm:px-6 py-3 sm:py-4 text-xs font-mono uppercase tracking-widest border-b-2 transition-all flex-shrink-0 ${
-                    activeTab === tab.id
-                      ? 'border-yellow-500 text-yellow-500'
-                      : 'border-transparent text-white/40 hover:text-white'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
+    <div data-admin-root className="fixed inset-0 z-[100] overflow-y-auto bg-surface text-text">
+      <div className="mx-auto flex w-full min-w-0 max-w-5xl flex-col">
+        <header className="pt-safe border-b border-line">
+          <div className="px-safe flex flex-wrap items-center justify-between gap-2 py-3">
+            <div className="min-w-0">
+              <h2 className="font-display text-xl font-semibold">Admin</h2>
+              <p className="break-all text-xs text-muted">{adminUser.email}</p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="secondary" aria-pressed={useDummyData} onClick={() => setUseDummyData(!useDummyData)}>
+                Sample data: {useDummyData ? 'on' : 'off'}
+              </Button>
+              <Button variant="secondary" aria-label="Sign out" onClick={handleSignOut}>
+                <LogOut aria-hidden="true" size={16} />
+              </Button>
+              <Button variant="secondary" onClick={onClose}>Close</Button>
             </div>
           </div>
+        </header>
+
+        {(useDummyData || !isFirebaseConfigured) && (
+          <p className="px-safe border-b border-accent py-2 text-sm font-semibold text-accent">Viewing sample data, saving is off</p>
+        )}
+
+        <div role="tablist" aria-label="Admin sections" className="px-safe flex flex-wrap gap-1 border-b border-line py-2">
+          {TABS.map(tab => (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              id={`admin-tab-${tab.id}`}
+              aria-selected={activeTab === tab.id}
+              aria-controls="admin-tabpanel"
+              onClick={() => setActiveTab(tab.id)}
+              className={`min-h-11 min-w-11 cursor-pointer rounded-md border px-3 text-sm font-semibold ${
+                activeTab === tab.id ? 'border-accent text-accent' : 'border-transparent text-muted hover:text-text'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
         </div>
 
-        {/* Tab Content */}
-        <div className="flex-1 overflow-y-auto px-4 sm:px-8 py-6 sm:py-8 relative z-10">
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={activeTab}
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.2 }}
-            >
-              {activeTab === 'tournament' && <TournamentTab />}
-              {activeTab === 'matches' && <MatchesTab />}
-              {activeTab === 'teams' && <TeamsTab />}
-              {activeTab === 'sponsors' && <SponsorsTab />}
-              {activeTab === 'hero' && <HeroTab />}
-              {activeTab === 'venue' && <VenueTab />}
-              {activeTab === 'socialLinks' && <SocialLinksTab />}
-            </motion.div>
-          </AnimatePresence>
+        <div role="tabpanel" id="admin-tabpanel" aria-labelledby={`admin-tab-${activeTab}`} className="px-safe pb-safe min-w-0 py-6">
+          {activeTab === 'tournament' && <TournamentTab />}
+          {activeTab === 'matches' && <MatchesTab />}
+          {activeTab === 'teams' && <TeamsTab />}
+          {activeTab === 'sponsors' && <SponsorsTab />}
+          {activeTab === 'hero' && <HeroTab />}
+          {activeTab === 'venue' && <VenueTab />}
+          {activeTab === 'socialLinks' && <SocialLinksTab />}
         </div>
       </div>
-    </motion.div>
+    </div>
   );
 }

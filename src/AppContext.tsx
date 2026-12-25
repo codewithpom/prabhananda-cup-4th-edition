@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef, ReactNode } from 'react';
 import { User } from 'firebase/auth';
 import { ref, onValue } from 'firebase/database';
 import { Team, Match, Sponsor, TournamentMeta, HeroContent, VenueInfo, SocialLinks } from './types';
@@ -73,6 +73,57 @@ const DEFAULT_VENUE_INFO: VenueInfo = {
 
 const DEFAULT_SOCIAL_LINKS: SocialLinks = SOCIAL_LINKS;
 
+// The open match lives in the URL (#/match/<id>) so links and the Back button work.
+function matchIdFromHash(): string | null {
+  const found = window.location.hash.match(/^#\/match\/([^/?]+)/);
+  if (!found) return null;
+  try { return decodeURIComponent(found[1]); } catch { return found[1]; }
+}
+
+// history.state.matchDialog marks an entry that has one of our own pages behind it.
+function useMatchRoute() {
+  const [selectedMatchId, setId] = useState<string | null>(matchIdFromHash);
+  const goingBack = useRef(false);
+
+  useEffect(() => {
+    const sync = () => {
+      goingBack.current = false;
+      setId(matchIdFromHash());
+    };
+    // hashchange only fires for in-page navigation (e.g. a match link), so Back is safe there.
+    const onHashChange = () => {
+      if (matchIdFromHash()) window.history.replaceState({ matchDialog: true }, '');
+      sync();
+    };
+    window.addEventListener('popstate', sync);
+    window.addEventListener('hashchange', onHashChange);
+    return () => {
+      window.removeEventListener('popstate', sync);
+      window.removeEventListener('hashchange', onHashChange);
+    };
+  }, []);
+
+  const setSelectedMatchId = (id: string | null) => {
+    if (id) {
+      const url = `#/match/${encodeURIComponent(id)}`;
+      if (matchIdFromHash()) window.history.replaceState(window.history.state, '', url);
+      else window.history.pushState({ matchDialog: true }, '', url);
+    } else if (matchIdFromHash()) {
+      if (window.history.state?.matchDialog) {
+        if (!goingBack.current) {
+          goingBack.current = true;
+          window.history.back();
+        }
+        return; // popstate updates the state
+      }
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
+    setId(id);
+  };
+
+  return [selectedMatchId, setSelectedMatchId] as const;
+}
+
 export function AppProvider({ children }: { children: ReactNode }) {
   // Internal Firebase/static state (raw). Derived display values computed below.
   const [firebaseTeams, setFirebaseTeams] = useState<Team[]>([]);
@@ -84,7 +135,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [socialLinks, setSocialLinks] = useState<SocialLinks>(DEFAULT_SOCIAL_LINKS);
   const [isLoading, setIsLoading] = useState(isFirebaseConfigured);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [selectedMatchId, setSelectedMatchId] = useState<string | null>(null);
+  const [selectedMatchId, setSelectedMatchId] = useMatchRoute();
   const [adminUser, setAdminUser] = useState<User | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
 

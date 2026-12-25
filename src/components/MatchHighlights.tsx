@@ -1,136 +1,65 @@
-import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
-import { Play, Film, ArrowRight } from 'lucide-react';
+import { useState } from 'react';
 import { useAppContext } from '../AppContext';
-import ActionImage from '../assets/images/action_shot_1779535595929.png';
-import StadiumImage from '../assets/images/stadium_hero_1779535562163.png';
+import { formatDate } from './Fixtures';
+import Button from './ui/Button';
+import SectionHeading from './ui/SectionHeading';
+import TeamCrest from './ui/TeamCrest';
 
 export default function MatchHighlights() {
-  const { fixtures, setSelectedMatchId } = useAppContext();
-  const finishedMatches = fixtures.filter(m => m.status === 'FINISHED');
-  const [playingVideoId, setPlayingVideoId] = useState<string | null>(null);
-
-  if (finishedMatches.length === 0) return null;
+  const { fixtures } = useAppContext();
+  const [playingId, setPlayingId] = useState<string | null>(null);
+  // latest first; only matches with something to show
+  const matches = fixtures
+    .filter(m => m.status === 'FINISHED' && (m.highlightsUrl || m.aiCommentary?.trim()))
+    .reverse();
 
   return (
-    <section id="highlights" className="py-12 sm:py-24 relative bg-[#0A0A0B] border-t border-white/10">
-      <div className="max-w-7xl mx-auto px-4 sm:px-8 w-full">
-        <div className="flex flex-col mb-16">
-          <h3 className="text-xs tracking-[0.3em] uppercase opacity-50 mb-6 flex items-center gap-2 text-white">
-            <span className="w-4 h-[1px] bg-white/30"></span> Retrospectives
-          </h3>
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
-            <h2 className="text-4xl md:text-6xl font-black tracking-tighter uppercase italic text-white leading-none">
-              MATCH<br />HIGHLIGHTS
-            </h2>
-            <p className="text-neutral-400 font-mono text-xs max-w-sm">
-              Results and summaries of completed matches.
-            </p>
-          </div>
-        </div>
+    <section id="highlights" className="border-t border-line py-12 sm:py-20">
+      <div className="mx-auto w-full max-w-7xl px-4 sm:px-8">
+        <SectionHeading title="Match highlights" />
+        {matches.length === 0 && <p className="text-sm text-muted">No highlights or match summaries have been published yet.</p>}
 
-        <div className="grid md:grid-cols-2 gap-8">
-          {finishedMatches.map((match, index) => {
-            const isCurrentlyPlaying = playingVideoId === match.id;
-            const thumbnail = index % 2 === 0 ? ActionImage : StadiumImage;
-
+        <div className="grid gap-4 md:grid-cols-2">
+          {matches.map(match => {
+            const { homeTeam, awayTeam } = match;
+            const title = `${homeTeam.name} v ${awayTeam.name}`;
             return (
-              <motion.div
-                key={match.id}
-                initial={{ opacity: 0, y: 30 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true }}
-                transition={{ delay: index * 0.1, duration: 0.6 }}
-                className="bg-white/5 border border-white/10 p-5 group flex flex-col justify-between hover:border-yellow-500/50 transition-all text-white relative overflow-hidden"
-              >
-                <div className="absolute top-0 right-0 w-32 h-32 bg-yellow-500/5 blur-2xl rounded-full pointer-events-none"></div>
-
-                <div className="aspect-[16/10] bg-neutral-950 overflow-hidden relative border border-white/5 mb-5 select-none">
-                  {isCurrentlyPlaying && match.highlightsUrl ? (
-                    <iframe
-                      src={match.highlightsUrl}
-                      className="w-full h-full border-0"
-                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                      allowFullScreen
-                    />
-                  ) : (
-                    <div className="absolute inset-0 flex flex-col justify-between p-4 z-10">
-                      <div className="flex justify-between items-center w-full relative z-10">
-                        <span className="bg-black/80 px-2.5 py-1 text-[10px] font-mono tracking-wider font-bold text-yellow-500 uppercase flex items-center gap-1.5 border border-yellow-500/30">
-                          <Film className="w-3 h-3" /> {match.highlightsUrl ? 'Highlights' : 'Highlights not available'}
-                        </span>
-                        <span className="text-[10px] bg-black/60 font-mono opacity-80 px-2 py-0.5 mt-0.5">{match.date}</span>
-                      </div>
-                      <div className="flex items-center justify-center relative z-10 my-auto">
-                        {match.highlightsUrl && (
-                          <button
-                            onClick={() => setPlayingVideoId(match.id)}
-                            className="w-16 h-16 rounded-full bg-white text-black flex items-center justify-center group-hover:scale-110 group-hover:bg-yellow-500 transition-all shadow-xl cursor-pointer"
-                            title="Play highlights"
-                          >
-                            <Play className="w-6 h-6 fill-current ml-1" />
-                          </button>
-                        )}
-                      </div>
-                      <div className="flex items-end justify-between relative z-10 w-full mt-auto bg-gradient-to-t from-black/90 via-black/40 to-transparent -mx-4 -mb-4 p-4">
-                        <div className="flex items-center gap-2">
-                          <img src={match.homeTeam.logo} className="w-6 h-6 rounded-full opacity-70 mix-blend-luminosity" />
-                          <span className="text-sm font-black tracking-widest">{match.homeScore ?? '-'}</span>
-                          <span className="opacity-30 text-xs">-</span>
-                          <span className="text-sm font-black tracking-widest">{match.awayScore ?? '-'}</span>
-                          <img src={match.awayTeam.logo} className="w-6 h-6 rounded-full opacity-70 mix-blend-luminosity" />
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                  {!isCurrentlyPlaying && (
-                    <img
-                      src={thumbnail}
-                      alt=""
-                      className="w-full h-full object-cover opacity-50 group-hover:opacity-75 transition-all duration-700 mix-blend-luminosity hover:mix-blend-normal transform group-hover:scale-105"
-                    />
-                  )}
-                </div>
-
-                <div>
-                  <div className="flex justify-between items-start mb-3">
-                    <div>
-                      <h3 className="font-black text-xl tracking-tighter text-white uppercase group-hover:text-yellow-500 transition-colors">
-                        {match.homeTeam.name.substring(0, 4).toUpperCase()} vs {match.awayTeam.name.substring(0, 4).toUpperCase()}
-                      </h3>
-                      <p className="text-[11px] uppercase font-mono tracking-wide opacity-50">
-                        {match.homeTeam.name} vs {match.awayTeam.name}
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      <span className="text-xs font-mono font-bold block text-yellow-500">Group {match.homeTeam.group}</span>
-                      <span className="text-[10px] opacity-40 font-mono uppercase block">{match.time} IST</span>
-                    </div>
-                  </div>
-
-                  <p className="text-xs text-white/70 leading-relaxed mb-6 border-t border-dashed border-white/5 pt-3">
-                    {match.aiCommentary || 'No summary yet.'}
+              <article key={match.id} className="flex min-w-0 flex-col gap-3 rounded-lg border border-line bg-raised p-4">
+                {playingId === match.id && match.highlightsUrl && (
+                  <iframe
+                    src={match.highlightsUrl}
+                    title={`Highlights: ${title}`}
+                    className="aspect-video w-full rounded-md border-0"
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                    allowFullScreen
+                  />
+                )}
+                <p className="font-mono text-xs tabular-nums text-muted">{formatDate(match.date)}</p>
+                <div className="flex items-center gap-3">
+                  <span aria-hidden="true" className="flex shrink-0 gap-1">
+                    <TeamCrest name={homeTeam.name} logo={homeTeam.logo} size="sm" />
+                    <TeamCrest name={awayTeam.name} logo={awayTeam.logo} size="sm" />
+                  </span>
+                  <h3 className="min-w-0 flex-1 break-words font-display text-base font-semibold sm:text-lg">{title}</h3>
+                  <p className="whitespace-nowrap font-mono text-xl font-bold tabular-nums">
+                    {match.homeScore ?? '–'} : {match.awayScore ?? '–'}
                   </p>
-
-                  <div className="flex gap-3 mt-auto">
-                    {isCurrentlyPlaying && (
-                      <button
-                        onClick={() => setPlayingVideoId(null)}
-                        className="bg-white/5 border border-white/10 hover:bg-white/10 text-xs uppercase tracking-widest font-mono p-3 px-4 transition-colors font-bold text-center flex-1"
-                      >
-                        Minimize Player
-                      </button>
-                    )}
-                    <button
-                      onClick={() => setSelectedMatchId(match.id)}
-                      className="bg-white text-black font-black uppercase tracking-tighter hover:bg-yellow-500 text-xs p-3 px-5 transition-colors flex items-center justify-center gap-2 group-hover:translate-x-0.5 flex-1"
-                    >
-                      <span>Match details</span>
-                      <ArrowRight className="w-4 h-4" />
-                    </button>
-                  </div>
                 </div>
-              </motion.div>
+                {match.aiCommentary?.trim() && <p className="break-words text-sm text-muted">{match.aiCommentary}</p>}
+                <div className="mt-auto flex flex-wrap gap-2">
+                  {match.highlightsUrl && (
+                    <Button onClick={() => setPlayingId(playingId === match.id ? null : match.id)}>
+                      {playingId === match.id ? 'Close video' : 'Watch highlights'}
+                    </Button>
+                  )}
+                  <a
+                    href={`#/match/${match.id}`}
+                    className="inline-flex min-h-11 items-center justify-center rounded-md border border-line px-4 text-sm font-semibold transition hover:border-muted"
+                  >
+                    Match details
+                  </a>
+                </div>
+              </article>
             );
           })}
         </div>

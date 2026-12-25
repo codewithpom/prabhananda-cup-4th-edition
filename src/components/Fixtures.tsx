@@ -1,74 +1,77 @@
-import { motion } from 'motion/react';
 import { useAppContext } from '../AppContext';
-import { ArrowUpRight } from 'lucide-react';
+import type { Match, Team } from '../types';
+import SectionHeading from './ui/SectionHeading';
+import StatusBadge from './ui/StatusBadge';
+import TeamCrest from './ui/TeamCrest';
+
+export const formatDate = (date: string) => {
+  const d = new Date(`${date}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return date || 'Date to be announced';
+  return d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+};
+
+function TeamRow({ team, score }: { team: Team; score?: number | null }) {
+  return (
+    <span className="flex items-center gap-3">
+      <span aria-hidden="true" className="flex">
+        <TeamCrest name={team.name} logo={team.logo} size="sm" />
+      </span>
+      <span className="min-w-0 flex-1 break-words font-display text-base font-semibold sm:text-lg">{team.name}</span>
+      {score !== undefined && <span className="font-mono text-xl font-bold tabular-nums">{score ?? '–'}</span>}
+    </span>
+  );
+}
+
+function MatchLink({ match }: { match: Match }) {
+  const played = match.status !== 'UPCOMING';
+  return (
+    <a
+      href={`#/match/${match.id}`}
+      className="block rounded-lg border border-line bg-raised p-4 transition hover:border-muted"
+    >
+      <span className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <span className="font-mono text-xs tabular-nums text-muted">
+          {formatDate(match.date)}
+          {match.time && ` · ${match.time} IST`}
+        </span>
+        <StatusBadge status={match.status} />
+      </span>
+      <span className="flex flex-col gap-2">
+        <TeamRow team={match.homeTeam} score={played ? match.homeScore : undefined} />
+        <span className="sr-only">versus</span>
+        <TeamRow team={match.awayTeam} score={played ? match.awayScore : undefined} />
+      </span>
+      <span className="mt-3 block text-sm font-semibold text-accent">Match details</span>
+    </a>
+  );
+}
 
 export default function Fixtures() {
-  const { fixtures, setSelectedMatchId } = useAppContext();
+  const { fixtures } = useAppContext();
+  // fixtures arrive in chronological order
+  const groups = [
+    { title: 'Live', matches: fixtures.filter(m => m.status === 'LIVE') },
+    { title: 'Upcoming', matches: fixtures.filter(m => m.status === 'UPCOMING') },
+    { title: 'Results', matches: fixtures.filter(m => m.status === 'FINISHED').reverse() },
+  ].filter(g => g.matches.length > 0);
 
   return (
-    <section id="fixtures" className="py-12 sm:py-24 relative bg-[#0A0A0B] border-t border-t-white/10">
-      <div className="max-w-5xl mx-auto px-4 sm:px-8 w-full">
-        <h3 className="text-xs tracking-[0.3em] uppercase opacity-50 mb-6 flex items-center gap-2 text-white">
-          <span className="w-4 h-[1px] bg-white/30"></span> Fixtures & Results
-        </h3>
-
-        <div className="space-y-6">
-          {fixtures.map((match, index) => (
-            <motion.div
-              key={match.id}
-              initial={{ opacity: 0, x: -20 }}
-              whileInView={{ opacity: 1, x: 0 }}
-              viewport={{ once: true }}
-              transition={{ delay: index * 0.1 }}
-              className={`border-b border-white/10 pb-6 flex flex-col md:flex-row justify-between items-start md:items-center gap-4 ${match.status === 'FINISHED' ? 'opacity-50 hover:opacity-100' : ''} transition-opacity`}
-            >
-              <div className="flex flex-row justify-between md:flex-col gap-1 w-full md:w-1/4">
-                 <div className="flex items-center gap-2">
-                   <span className={`text-xs font-mono uppercase ${match.status === 'LIVE' ? 'text-yellow-500 animate-pulse' : 'text-white'}`}>
-                     {match.date}
-                   </span>
-                   {match.status === 'LIVE' && <span className="text-[10px] px-2 py-0.5 border border-red-500 text-red-500 bg-red-500/10 font-bold font-mono">LIVE</span>}
-                 </div>
-                 <span className="text-[10px] opacity-60 text-white font-mono">{match.time} IST</span>
-              </div>
-
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between w-full md:w-3/4 gap-4">
-                <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 sm:gap-4 flex-1">
-                  {/* Home Team */}
-                  <div className="text-right min-w-0">
-                    <span className="text-base sm:text-xl md:text-2xl font-black tracking-tighter uppercase text-white block truncate">{match.homeTeam.name}</span>
-                  </div>
-                  
-                  {/* Score / VS */}
-                  <div className="text-center min-w-[70px] sm:min-w-[100px] shrink-0 font-mono font-black select-none">
-                    {match.status === 'UPCOMING' ? (
-                       <span className="text-xs sm:text-sm md:text-base opacity-30 italic px-2 py-1 bg-white/5 border border-white/5 text-white">VS</span>
-                    ) : (
-                       <div className="flex items-center justify-center gap-2 sm:gap-3 bg-white/5 border border-white/10 px-3 py-1 rounded">
-                         <span className="text-lg sm:text-2xl font-black text-yellow-500">{match.homeScore ?? '-'}</span>
-                         <span className="opacity-30 text-xs font-normal text-white">:</span>
-                         <span className="text-lg sm:text-2xl font-black text-white">{match.awayScore ?? '-'}</span>
-                       </div>
-                    )}
-                  </div>
-
-                  {/* Away Team */}
-                  <div className="text-left min-w-0">
-                    <span className="text-base sm:text-xl md:text-2xl font-black tracking-tighter uppercase text-white block truncate">{match.awayTeam.name}</span>
-                  </div>
-                </div>
-                
-                {/* Match details button */}
-                <button
-                  onClick={() => setSelectedMatchId(match.id)}
-                  className="shrink-0 py-2 px-4 sm:py-1.5 sm:px-2.5 border border-white/10 bg-white/5 hover:bg-white hover:text-black hover:border-white transition-all text-neutral-400 font-mono text-[10px] uppercase tracking-wider flex items-center justify-center gap-1 cursor-pointer"
-                  title="Match details"
-                >
-                   <span>Match details</span>
-                   <ArrowUpRight className="w-3" />
-                </button>
-              </div>
-            </motion.div>
+    <section id="fixtures" className="border-t border-line py-12 sm:py-20">
+      <div className="mx-auto w-full max-w-5xl px-4 sm:px-8">
+        <SectionHeading title="Fixtures and results" />
+        {groups.length === 0 && <p className="text-sm text-muted">No fixtures have been published yet.</p>}
+        <div className="space-y-8">
+          {groups.map(group => (
+            <div key={group.title}>
+              <h3 className="mb-3 font-display text-xl font-semibold">{group.title}</h3>
+              <ul className="grid gap-3 md:grid-cols-2">
+                {group.matches.map(match => (
+                  <li key={match.id} className="min-w-0">
+                    <MatchLink match={match} />
+                  </li>
+                ))}
+              </ul>
+            </div>
           ))}
         </div>
       </div>

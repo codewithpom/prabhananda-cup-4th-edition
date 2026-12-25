@@ -1,162 +1,116 @@
-import { motion } from 'motion/react';
-import { useAppContext } from '../AppContext';
-import StadiumImage from '../assets/images/stadium_hero_1779535562163.png';
 import { useState } from 'react';
+import { useAppContext } from '../AppContext';
+import type { PlayEvent, Team } from '../types';
+import { formatDate } from './Fixtures';
+import Button from './ui/Button';
+import SectionHeading from './ui/SectionHeading';
+import StatusBadge from './ui/StatusBadge';
+import TeamCrest from './ui/TeamCrest';
+
+const HEADINGS = { LIVE: 'Live now', UPCOMING: 'Next match', FINISHED: 'Latest result' };
+
+const EVENT_TONES: Record<PlayEvent['type'], string> = {
+  Goal: 'border-accent text-accent',
+  'Yellow Card': 'border-accent text-text',
+  'Red Card': 'border-danger text-danger',
+  Substitution: 'border-line text-muted',
+  Commentary: 'border-line text-muted',
+};
+
+function Side({ team }: { team: Team }) {
+  return (
+    <div className="flex min-w-0 flex-col items-center gap-2 text-center">
+      <TeamCrest name={team.name} logo={team.logo} size="lg" />
+      <p className="w-full font-display text-sm font-semibold [overflow-wrap:anywhere] sm:text-lg">{team.name}</p>
+    </div>
+  );
+}
 
 export default function LiveMatch() {
-  const { fixtures, setSelectedMatchId } = useAppContext();
+  const { fixtures } = useAppContext();
+  const [streamId, setStreamId] = useState<string | null>(null);
+  // fixtures arrive in chronological order
   const match = fixtures.find(m => m.status === 'LIVE')
-    || [...fixtures].sort((a, b) => (a.date + a.time) < (b.date + b.time) ? -1 : 1).find(m => m.status === 'UPCOMING')
-    || fixtures[0];
-  const [showStream, setShowStream] = useState(false);
+    ?? fixtures.find(m => m.status === 'UPCOMING')
+    ?? fixtures[fixtures.length - 1];
 
   if (!match) {
     return (
-      <section id="live" className="py-12 sm:py-24 relative border-y border-white/10 bg-[#0A0A0B]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-8">
-          <p className="text-neutral-500 font-mono text-sm tracking-widest uppercase text-center">No match data available yet.</p>
+      <section id="live" className="border-y border-line py-12 sm:py-20">
+        <div className="mx-auto max-w-7xl px-4 sm:px-8">
+          <SectionHeading title="Match centre" />
+          <p className="text-sm text-muted">No matches have been published yet.</p>
         </div>
       </section>
     );
   }
 
+  const { homeTeam, awayTeam, events = [] } = match;
+  const group = homeTeam.group && homeTeam.group === awayTeam.group ? `Group ${homeTeam.group}` : '';
+  const details = [formatDate(match.date), match.time && `${match.time} IST`, group].filter(Boolean).join(' · ');
+
   return (
-    <section id="live" className="py-12 sm:py-24 relative border-y border-white/10 bg-[#0A0A0B]">
-      <div className="max-w-7xl mx-auto px-4 sm:px-8">
-        <div className="mb-8">
-          <h3 className="text-xs tracking-[0.3em] uppercase opacity-50 mb-6 flex items-center gap-2 text-white">
-            <span className="w-4 h-[1px] bg-white/30"></span> Live Action
-          </h3>
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-2">
-            <h2 className="text-2xl sm:text-4xl md:text-6xl font-black tracking-tighter uppercase italic text-white leading-none">MATCH {match.id.replace('m','').padStart(2, '0')} / GROUP {match.homeTeam.group}</h2>
-            {match.status === 'LIVE' && (
-              <div className="flex items-center gap-2 px-4 py-2 rounded-full bg-red-500/10 border border-red-500/20 self-start sm:self-auto">
-                <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
-                <span className="text-red-500 font-mono text-xs font-bold tracking-wider">LIVE</span>
-              </div>
-            )}
-            {match.status === 'UPCOMING' && (
-              <div className="flex items-center gap-2 px-4 py-2 rounded-full bg-blue-500/10 border border-blue-500/20 self-start sm:self-auto">
-                <span className="w-2 h-2 rounded-full bg-blue-500" />
-                <span className="text-blue-500 font-mono text-xs font-bold tracking-wider">UPCOMING</span>
-              </div>
-            )}
-            {match.status === 'FINISHED' && (
-              <div className="flex items-center gap-2 px-4 py-2 rounded-full bg-gray-500/10 border border-gray-500/20 self-start sm:self-auto">
-                <span className="w-2 h-2 rounded-full bg-gray-500" />
-                <span className="text-gray-500 font-mono text-xs font-bold tracking-wider">FINISHED</span>
-              </div>
-            )}
-          </div>
-          <p className="text-neutral-500 font-mono text-sm tracking-widest uppercase">Matchday • {match.date}</p>
-        </div>
+    <section id="live" className="border-y border-line py-12 sm:py-20">
+      <div className="mx-auto max-w-7xl px-4 sm:px-8">
+        <SectionHeading title={HEADINGS[match.status]} description={details} action={<StatusBadge status={match.status} />} />
 
-        <div className="grid lg:grid-cols-[1fr_400px] gap-8">
-          {/* Video Player / Stream Embed */}
-          <motion.div 
-            initial={{ opacity: 0, y: 20 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-            className="aspect-video bg-neutral-900 overflow-hidden relative border border-white/10"
-          >
-            {showStream && match.streamUrl ? (
-              <iframe 
-                src={match.streamUrl} 
-                className="w-full h-full border-0"
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" 
-                allowFullScreen
-              />
-            ) : (
-              <>
-                <img src={StadiumImage} alt="Stadium" className="w-full h-full object-cover opacity-80 mix-blend-luminosity" />
-                <div className="absolute inset-0 flex items-center justify-center bg-black/40">
-                  {match.streamUrl ? (
-                    <button
-                      onClick={() => setShowStream(true)}
-                      aria-label="Play live stream"
-                      className="w-20 h-20 rounded-full bg-white/10 backdrop-blur-md flex items-center justify-center border border-white/20 cursor-pointer hover:scale-110 transition-transform"
-                    >
-                      <div className="w-0 h-0 border-t-[12px] border-t-transparent border-l-[20px] border-l-white border-b-[12px] border-b-transparent ml-2" />
-                    </button>
-                  ) : (
-                    <p className="px-3 py-1 bg-black/70 text-white text-xs font-mono rounded">Stream not available</p>
-                  )}
-                </div>
-              </>
-            )}
-          </motion.div>
+        <div className={`grid gap-4 ${match.streamUrl ? 'lg:grid-cols-[1fr_24rem]' : 'mx-auto max-w-2xl'}`}>
+          {match.streamUrl && (
+            <div className="flex aspect-video min-w-0 items-center justify-center self-start overflow-hidden rounded-lg border border-line bg-raised">
+              {streamId === match.id ? (
+                <iframe
+                  src={match.streamUrl}
+                  title={`Stream: ${homeTeam.name} v ${awayTeam.name}`}
+                  className="size-full border-0"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  allowFullScreen
+                />
+              ) : (
+                <Button onClick={() => setStreamId(match.id)}>Watch stream</Button>
+              )}
+            </div>
+          )}
 
-          {/* Live Scorecard */}
-          <motion.div 
-            initial={{ opacity: 0, x: 20 }}
-            whileInView={{ opacity: 1, x: 0 }}
-            viewport={{ once: true }}
-            className="bg-white/5 border border-white/10 p-6 md:p-8 relative overflow-hidden flex flex-col justify-between"
-          >
-            <div className="absolute top-0 right-0 w-32 h-32 bg-yellow-500/10 blur-3xl rounded-full pointer-events-none"></div>
-            
-            <div>
-              <div className="text-center mb-6 relative z-10 w-full flex justify-center">
-                 <div className="text-[11px] font-mono tracking-widest bg-white/10 px-4 py-1 rounded inline-block text-white">
-                   {match.time}
-                 </div>
-              </div>
-
-              <div className="flex items-center justify-between gap-1 relative z-10 w-full">
-                <div className="text-center w-5/12 flex flex-col items-center min-w-0">
-                  <div className="w-12 h-12 sm:w-16 sm:h-16 mb-2 rounded-full border border-white/10 overflow-hidden bg-white/5 hidden xs:block">
-                    <img src={match.homeTeam.logo} alt={match.homeTeam.name} className="w-full h-full object-cover mix-blend-luminosity" />
-                  </div>
-                  <div className="text-base sm:text-2xl font-black mb-1 text-white truncate w-full text-center">{match.homeTeam.name.substring(0,4).toUpperCase()}</div>
-                  <div className="text-[8px] sm:text-[9px] uppercase tracking-widest opacity-50 text-white truncate w-full">{match.homeTeam.name}</div>
-                </div>
-
-                <div className="flex items-center gap-1.5 sm:gap-3 w-2/12 justify-center shrink-0">
-                  <span className="text-2xl sm:text-4xl font-black tabular-nums text-yellow-500">{match.homeScore ?? '-'}</span>
-                  <span className="text-sm sm:text-xl opacity-30 text-white">:</span>
-                  <span className="text-2xl sm:text-4xl font-black tabular-nums text-white">{match.awayScore ?? '-'}</span>
-                </div>
-
-                <div className="text-center w-5/12 flex flex-col items-center min-w-0">
-                  <div className="w-12 h-12 sm:w-16 sm:h-16 mb-2 rounded-full border border-white/10 overflow-hidden bg-white/5 hidden xs:block">
-                    <img src={match.awayTeam.logo} alt={match.awayTeam.name} className="w-full h-full object-cover mix-blend-luminosity" />
-                  </div>
-                  <div className="text-base sm:text-2xl font-black mb-1 text-white truncate w-full text-center">{match.awayTeam.name.substring(0,4).toUpperCase()}</div>
-                  <div className="text-[8px] sm:text-[9px] uppercase tracking-widest opacity-50 text-white truncate w-full">{match.awayTeam.name}</div>
-                </div>
-              </div>
+          <div className="min-w-0 rounded-lg border border-line bg-raised p-4 sm:p-6">
+            <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3">
+              <Side team={homeTeam} />
+              {match.status === 'UPCOMING' ? (
+                <span className="text-sm text-muted">vs</span>
+              ) : (
+                <p className="whitespace-nowrap font-mono text-2xl font-bold tabular-nums sm:text-4xl">
+                  {match.homeScore ?? '–'} : {match.awayScore ?? '–'}
+                </p>
+              )}
+              <Side team={awayTeam} />
             </div>
 
-            <div className="mt-8 pt-6 border-t border-white/10 w-full relative z-10 flex-1 flex flex-col min-h-0">
-              <h4 className="text-xs tracking-[0.2em] font-mono opacity-50 mb-4 uppercase text-white flex items-center justify-between">
-                <span>Play-by-play</span>
-                {match.status === 'LIVE' && <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse inline-block" />}
-              </h4>
-              <div className="space-y-4 overflow-y-auto pr-2 max-h-[220px] sm:max-h-[300px] flex-1">
-                {match.events && match.events.length > 0 ? (
-                  match.events.map((event) => (
-                    <div key={event.id} className="flex gap-4 text-sm group">
-                      <span className="text-yellow-500 font-mono text-xs w-8 pt-1 flex-shrink-0">{event.time}</span>
-                      <div className="flex-1 pb-4 border-b border-white/5 group-last:border-0 border-[dashed]">
-                         <span className={`text-[10px] uppercase font-bold tracking-wider px-1 mb-1 inline-block ${event.type === 'Goal' ? 'bg-yellow-500 text-black' : event.type === 'Yellow Card' ? 'bg-yellow-300 text-black' : event.type === 'Red Card' ? 'bg-red-500 text-white' : 'bg-white/10 text-white'}`}>
-                           {event.type}
-                         </span>
-                         <p className="text-white/80 leading-relaxed text-xs">{event.description}</p>
+            <div className="mt-6 border-t border-line pt-4">
+              <h3 className="mb-3 font-display text-base font-semibold">Play by play</h3>
+              {events.length > 0 ? (
+                <ul className="max-h-72 space-y-3 overflow-y-auto">
+                  {events.map(event => (
+                    <li key={event.id} className="flex gap-3">
+                      <span className="w-10 shrink-0 font-mono text-xs tabular-nums text-muted">{event.time}</span>
+                      <div className="min-w-0 flex-1 break-words">
+                        <span className={`inline-block rounded border px-1.5 text-xs font-semibold ${EVENT_TONES[event.type] ?? 'border-line text-muted'}`}>
+                          {event.type}
+                        </span>
+                        <p className="mt-1 text-sm">{event.description}</p>
                       </div>
-                    </div>
-                  ))
-                ) : (
-                  <p className="text-neutral-500 text-xs italic">No match events recorded</p>
-                )}
-              </div>
-              <button
-                onClick={() => setSelectedMatchId(match.id)}
-                className="w-full mt-4 bg-white/5 hover:bg-white text-white hover:text-black border border-white/10 hover:border-white font-mono text-[10px] uppercase py-3 font-bold tracking-wider transition-all block text-center cursor-pointer"
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-muted">No match events recorded.</p>
+              )}
+              <a
+                href={`#/match/${match.id}`}
+                className="mt-4 flex min-h-11 items-center justify-center rounded-md border border-line px-4 text-sm font-semibold transition hover:border-muted"
               >
                 Match details
-              </button>
+              </a>
             </div>
-          </motion.div>
+          </div>
         </div>
       </div>
     </section>

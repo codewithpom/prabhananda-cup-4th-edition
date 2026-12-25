@@ -1,9 +1,14 @@
 import React, { useState } from 'react';
-import { Trash2, Plus, X, Sparkles, ChevronDown, ChevronUp } from 'lucide-react';
+import { Trash2, Plus, Minus, X, Sparkles, ChevronDown, ChevronUp } from 'lucide-react';
 import { useAppContext } from '../../../AppContext';
 import { Match, PlayEvent } from '../../../types';
 import { generateMatchCommentary } from '../../../services/gemini';
 import { buildStats } from '../../../utils/payload';
+import Button from '../../ui/Button';
+import Field from '../../ui/Field';
+import SectionHeading from '../../ui/SectionHeading';
+import StatusBadge from '../../ui/StatusBadge';
+import { CARD, ErrorBanner, useSaver } from '../shared';
 
 const EMPTY_EVENT: Omit<PlayEvent, 'id'> = {
   time: '',
@@ -22,6 +27,14 @@ const EMPTY_MATCH = {
   streamUrl: '',
   highlightsUrl: '',
 };
+
+const STATUSES: Match['status'][] = ['UPCOMING', 'LIVE', 'FINISHED'];
+const EVENT_TYPES: PlayEvent['type'][] = ['Goal', 'Yellow Card', 'Red Card', 'Substitution', 'Commentary'];
+const STATS = [
+  { key: 'possession', label: 'possession %', max: 100 },
+  { key: 'shots', label: 'shots', max: undefined },
+  { key: 'fouls', label: 'fouls', max: undefined },
+] as const;
 
 type StatKey = 'possession' | 'shots' | 'fouls';
 type StatPair = [number | '', number | ''];
@@ -66,18 +79,8 @@ export default function MatchesTab() {
 
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [scoreDrafts, setScoreDrafts] = useState<Record<string, string>>({});
-  const [error, setError] = useState<string | null>(null);
-
-  const attempt = async (what: string, action: () => Promise<void>): Promise<boolean> => {
-    setError(null);
-    try {
-      await action();
-      return true;
-    } catch (err) {
-      setError(`Could not save ${what}: ${err instanceof Error ? err.message : String(err)}`);
-      return false;
-    }
-  };
+  const [tried, setTried] = useState<string | null>(null); // which form was submitted incomplete
+  const { error, setError, attempt } = useSaver();
 
   const editDraft = (matchId: string, changes: Draft) =>
     setDrafts(prev => ({ ...prev, [matchId]: { ...prev[matchId], ...changes } }));
@@ -166,7 +169,8 @@ export default function MatchesTab() {
   const handleAddEvent = async (matchId: string, e: React.FormEvent) => {
     e.preventDefault();
     const form = eventForms[matchId] || EMPTY_EVENT;
-    if (!form.time || !form.description) return;
+    if (!form.time || !form.description) return setTried(matchId);
+    setTried(null);
     if (await attempt('the event', () => addEvent(matchId, form))) {
       setEventForms(prev => ({ ...prev, [matchId]: EMPTY_EVENT }));
     }
@@ -196,7 +200,8 @@ export default function MatchesTab() {
 
   const handleAddMatch = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!addForm.homeTeamId || !addForm.awayTeamId || !addForm.date || !addForm.time) return;
+    if (!addForm.homeTeamId || !addForm.awayTeamId || !addForm.date || !addForm.time) return setTried('add');
+    setTried(null);
     const { streamUrl, highlightsUrl, ...fixture } = addForm;
     const added = await attempt('the new match', () => addMatch({
       ...fixture,
@@ -215,85 +220,46 @@ export default function MatchesTab() {
     setDeletingId(null);
   };
 
-  return (
-    <div>
-      <div className="flex items-center justify-between mb-6">
-        <h3 className="text-xs tracking-[0.3em] font-mono opacity-50 uppercase text-white">Fixtures & Scores</h3>
-        <button
-          onClick={() => setShowAddMatch(!showAddMatch)}
-          className="flex items-center gap-2 text-xs font-mono border border-white/20 px-3 py-2 hover:bg-white/10 transition-colors text-white h-9"
-        >
-          {showAddMatch ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
-          <span className="uppercase tracking-widest">{showAddMatch ? 'Cancel' : 'Add Match'}</span>
-        </button>
-      </div>
+  const missing = (form: string, value: string, what: string) =>
+    tried === form && !value ? `${what} is required` : undefined;
 
-      {error && (
-        <p role="alert" className="sticky top-0 z-10 bg-[#0A0A0B] border border-red-500/50 text-red-400 text-xs font-mono p-3 mb-4">
-          {error}
-        </p>
-      )}
+  return (
+    <div className="min-w-0">
+      <SectionHeading
+        as="h3"
+        title="Fixtures and scores"
+        action={
+          <Button variant="secondary" onClick={() => { setShowAddMatch(!showAddMatch); setTried(null); }}>
+            {showAddMatch ? <X aria-hidden="true" size={16} /> : <Plus aria-hidden="true" size={16} />}
+            {showAddMatch ? 'Cancel' : 'Add match'}
+          </Button>
+        }
+      />
+      <ErrorBanner error={error} />
 
       {showAddMatch && (
-        <form onSubmit={handleAddMatch} className="bg-white/5 border border-yellow-500/30 p-5 mb-6 space-y-4">
-          <h4 className="text-[10px] font-mono uppercase tracking-widest text-yellow-500">New Fixture</h4>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="space-y-1.5">
-              <label className="text-[10px] font-mono uppercase tracking-widest text-white/50 block">Home Team</label>
-              <select
-                value={addForm.homeTeamId}
-                onChange={e => setAddForm(f => ({ ...f, homeTeamId: e.target.value }))}
-                required
-                className="w-full bg-[#0A0A0B] border border-white/20 px-3 py-2.5 text-white text-sm focus:outline-none focus:border-yellow-500 font-mono h-11"
-              >
-                <option value="">Select team...</option>
-                {teams.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
-              </select>
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-[10px] font-mono uppercase tracking-widest text-white/50 block">Away Team</label>
-              <select
-                value={addForm.awayTeamId}
-                onChange={e => setAddForm(f => ({ ...f, awayTeamId: e.target.value }))}
-                required
-                className="w-full bg-[#0A0A0B] border border-white/20 px-3 py-2.5 text-white text-sm focus:outline-none focus:border-yellow-500 font-mono h-11"
-              >
-                <option value="">Select team...</option>
-                {teams.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
-              </select>
-            </div>
+        <form onSubmit={handleAddMatch} onInvalid={() => setTried('add')} className={`${CARD} mb-6 space-y-4`}>
+          <h4 className="font-display font-semibold">New fixture</h4>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            {(['home', 'away'] as const).map(side => {
+              const key = `${side}TeamId` as const;
+              const label = side === 'home' ? 'Home team' : 'Away team';
+              return (
+                <Field key={side} as="select" label={label} required value={addForm[key]} error={missing('add', addForm[key], label)} onChange={e => setAddForm(f => ({ ...f, [key]: e.target.value }))}>
+                  <option value="">Select team...</option>
+                  {teams.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+                </Field>
+              );
+            })}
+            <Field label="Date" type="date" required value={addForm.date} error={missing('add', addForm.date, 'Date')} onChange={e => setAddForm(f => ({ ...f, date: e.target.value }))} />
+            <Field label="Time" type="time" required value={addForm.time} error={missing('add', addForm.time, 'Time')} onChange={e => setAddForm(f => ({ ...f, time: e.target.value }))} />
+            <Field as="select" label="Status" value={addForm.status} onChange={e => setAddForm(f => ({ ...f, status: e.target.value as Match['status'] }))}>
+              {STATUSES.map(v => <option key={v} value={v}>{v}</option>)}
+            </Field>
+            <Field label="Stream URL (optional)" type="url" value={addForm.streamUrl} onChange={e => setAddForm(f => ({ ...f, streamUrl: e.target.value }))} />
+            <Field label="Highlights URL (optional)" type="url" value={addForm.highlightsUrl} onChange={e => setAddForm(f => ({ ...f, highlightsUrl: e.target.value }))} />
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="space-y-1.5">
-              <label className="text-[10px] font-mono uppercase tracking-widest text-white/50 block">Date</label>
-              <input type="date" value={addForm.date} onChange={e => setAddForm(f => ({ ...f, date: e.target.value }))} required className="w-full bg-white/5 border border-white/20 px-3 py-2.5 text-white text-sm focus:outline-none focus:border-yellow-500 font-mono h-11" />
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-[10px] font-mono uppercase tracking-widest text-white/50 block">Time</label>
-              <input type="time" value={addForm.time} onChange={e => setAddForm(f => ({ ...f, time: e.target.value }))} required className="w-full bg-white/5 border border-white/20 px-3 py-2.5 text-white text-sm focus:outline-none focus:border-yellow-500 font-mono h-11" />
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-[10px] font-mono uppercase tracking-widest text-white/50 block">Status</label>
-              <select value={addForm.status} onChange={e => setAddForm(f => ({ ...f, status: e.target.value as Match['status'] }))} className="w-full bg-[#0A0A0B] border border-white/20 px-3 py-2.5 text-white text-sm focus:outline-none focus:border-yellow-500 font-mono h-11">
-                <option value="UPCOMING">UPCOMING</option>
-                <option value="LIVE">LIVE</option>
-                <option value="FINISHED">FINISHED</option>
-              </select>
-            </div>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="space-y-1.5">
-              <label className="text-[10px] font-mono uppercase tracking-widest text-white/50 block">Stream URL (optional)</label>
-              <input type="url" value={addForm.streamUrl} onChange={e => setAddForm(f => ({ ...f, streamUrl: e.target.value }))} placeholder="https://www.youtube.com/embed/..." className="w-full bg-white/5 border border-white/20 px-3 py-2.5 text-white text-sm focus:outline-none focus:border-yellow-500 font-mono h-11" />
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-[10px] font-mono uppercase tracking-widest text-white/50 block">Highlights URL (optional)</label>
-              <input type="url" value={addForm.highlightsUrl} onChange={e => setAddForm(f => ({ ...f, highlightsUrl: e.target.value }))} placeholder="https://www.youtube.com/embed/..." className="w-full bg-white/5 border border-white/20 px-3 py-2.5 text-white text-sm focus:outline-none focus:border-yellow-500 font-mono h-11" />
-            </div>
-          </div>
-          <button type="submit" className="bg-yellow-500 text-black font-black uppercase tracking-tighter px-6 py-2.5 hover:bg-white transition-colors h-11 text-xs">
-            Create Fixture
-          </button>
+          <Button type="submit">Create fixture</Button>
         </form>
       )}
 
@@ -301,342 +267,161 @@ export default function MatchesTab() {
         {fixtures.map(match => {
           const isExpanded = expandedMatchId === match.id;
           const eventForm = eventForms[match.id] || EMPTY_EVENT;
+          const editEvent = (changes: Partial<PlayEvent>) =>
+            setEventForms(prev => ({ ...prev, [match.id]: { ...eventForm, ...changes } }));
           const ai = aiState[match.id];
           const draft = drafts[match.id];
-          const teamName = (id: string) => teams.find(t => t.id === id)?.name;
           const headerDirty = draft && [draft.homeTeamName, draft.awayTeamName, draft.homeTeamTbd, draft.awayTeamTbd].some(v => v !== undefined);
+          const sides = (['home', 'away'] as const).map(side => ({
+            side,
+            label: side === 'home' ? 'Home' : 'Away',
+            name: teams.find(t => t.id === match[`${side}Team`].id)?.name ?? match[`${side}Team`].name,
+          }));
+          const title = `${sides[0].name} v ${sides[1].name}`;
 
           return (
-            <div key={match.id} className="bg-white/5 border border-white/10 hover:border-white/20 transition-colors">
-              {/* Match Header */}
-              <div className="p-4 sm:p-5">
-                <div className="flex flex-col sm:flex-row sm:items-center gap-4 mb-4">
-                  <span className="font-mono text-xs font-bold text-yellow-500 bg-yellow-500/10 px-3 py-1 uppercase tracking-widest border border-yellow-500/20 self-start">
-                    {match.date}
-                  </span>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <select
-                      className="bg-[#0A0A0B] border border-white/20 text-xs py-2 px-3 focus:outline-none focus:border-yellow-500 text-white font-mono uppercase tracking-widest h-9"
-                      value={match.status}
-                      onChange={e => handleStatusChange(match.id, e.target.value as Match['status'])}
-                    >
-                      <option value="UPCOMING">UPCOMING</option>
-                      <option value="LIVE">LIVE</option>
-                      <option value="FINISHED">FINISHED</option>
-                    </select>
-                    <button
-                      onClick={() => handleStatusChange(match.id, 'LIVE')}
-                      className="text-[10px] font-mono uppercase tracking-widest border border-green-500/30 bg-green-500/10 px-3 py-2 hover:bg-green-500/20 text-green-400 h-9"
-                    >
-                      Set Live
-                    </button>
-                    <button
-                      onClick={() => handleStatusChange(match.id, 'FINISHED')}
-                      className="text-[10px] font-mono uppercase tracking-widest border border-red-500/30 bg-red-500/10 px-3 py-2 hover:bg-red-500/20 text-red-400 h-9"
-                    >
-                      Set Finished
-                    </button>
-                  </div>
-                  <div className="flex items-center gap-2 ml-auto">
-                    <button
-                      onClick={() => setExpandedMatchId(isExpanded ? null : match.id)}
-                      className="flex items-center gap-1.5 text-xs font-mono border border-white/20 px-3 py-2 hover:bg-white/10 transition-colors text-white/50 hover:text-white h-9"
-                    >
-                      {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-                      <span className="uppercase tracking-widest hidden sm:inline">Events & AI</span>
-                    </button>
-                    <button
-                      onClick={() => handleDeleteMatch(match.id)}
-                      disabled={deletingId === match.id}
-                      className="w-9 h-9 border border-red-500/30 flex items-center justify-center text-red-500/50 hover:text-red-500 hover:bg-red-500/10 transition-colors disabled:opacity-50"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-
-                {/* Score Editor */}
-                <div className="flex items-center justify-between gap-4">
-                  <div className="flex-1 min-w-0">
-                    <div className="flex flex-col items-end gap-2">
-                      <input
-                        type="text"
-                        value={draft?.homeTeamName ?? match.homeTeamName ?? ''}
-                        onChange={e => editDraft(match.id, { homeTeamName: e.target.value })}
-                        placeholder={teamName(match.homeTeam.id) ?? 'Home team'}
-                        className="w-full max-w-[220px] bg-[#0A0A0B] border border-white/20 px-3 py-2 text-right text-sm font-black tracking-tighter text-white focus:outline-none focus:border-yellow-500"
-                      />
-                      <label className="flex items-center gap-2 text-[10px] font-mono uppercase tracking-widest text-white/50">
-                        <input
-                          type="checkbox"
-                          checked={Boolean(draft?.homeTeamTbd ?? match.homeTeamTbd)}
-                          onChange={e => editDraft(match.id, { homeTeamTbd: e.target.checked })}
-                          className="accent-yellow-500"
-                        />
-                        Show TBD
-                      </label>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2 flex-shrink-0">
-                    <div className="flex flex-col gap-1">
-                      <button onClick={() => handleQuickScore(match.id, 'home', 1)} className="w-7 h-7 text-[10px] font-mono border border-white/20 hover:bg-white/10 text-white">+1</button>
-                      <button onClick={() => handleQuickScore(match.id, 'home', -1)} className="w-7 h-7 text-[10px] font-mono border border-white/20 hover:bg-white/10 text-white">−1</button>
-                    </div>
-                    <input
-                      type="number"
-                      min="0"
-                      className="w-12 h-12 sm:w-14 sm:h-14 bg-[#0A0A0B] border border-white/20 text-center font-black text-2xl text-yellow-500 focus:outline-none focus:border-yellow-500 transition-colors"
-                      value={scoreDrafts[`${match.id}:homeScore`] ?? match.homeScore ?? ''}
-                      placeholder="–"
-                      onChange={e => setScoreDrafts(prev => ({ ...prev, [`${match.id}:homeScore`]: e.target.value }))}
-                      onBlur={() => commitScore(match, 'homeScore')}
-                      onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }}
-                    />
-                    <span className="opacity-30 text-sm">:</span>
-                    <input
-                      type="number"
-                      min="0"
-                      className="w-12 h-12 sm:w-14 sm:h-14 bg-[#0A0A0B] border border-white/20 text-center font-black text-2xl text-white focus:outline-none focus:border-yellow-500 transition-colors"
-                      value={scoreDrafts[`${match.id}:awayScore`] ?? match.awayScore ?? ''}
-                      placeholder="–"
-                      onChange={e => setScoreDrafts(prev => ({ ...prev, [`${match.id}:awayScore`]: e.target.value }))}
-                      onBlur={() => commitScore(match, 'awayScore')}
-                      onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }}
-                    />
-                    <div className="flex flex-col gap-1">
-                      <button onClick={() => handleQuickScore(match.id, 'away', 1)} className="w-7 h-7 text-[10px] font-mono border border-white/20 hover:bg-white/10 text-white">+1</button>
-                      <button onClick={() => handleQuickScore(match.id, 'away', -1)} className="w-7 h-7 text-[10px] font-mono border border-white/20 hover:bg-white/10 text-white">−1</button>
-                    </div>
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex flex-col items-start gap-2">
-                      <input
-                        type="text"
-                        value={draft?.awayTeamName ?? match.awayTeamName ?? ''}
-                        onChange={e => editDraft(match.id, { awayTeamName: e.target.value })}
-                        placeholder={teamName(match.awayTeam.id) ?? 'Away team'}
-                        className="w-full max-w-[220px] bg-[#0A0A0B] border border-white/20 px-3 py-2 text-left text-sm font-black tracking-tighter text-white focus:outline-none focus:border-yellow-500"
-                      />
-                      <label className="flex items-center gap-2 text-[10px] font-mono uppercase tracking-widest text-white/50">
-                        <input
-                          type="checkbox"
-                          checked={Boolean(draft?.awayTeamTbd ?? match.awayTeamTbd)}
-                          onChange={e => editDraft(match.id, { awayTeamTbd: e.target.checked })}
-                          className="accent-yellow-500"
-                        />
-                        Show TBD
-                      </label>
-                    </div>
-                  </div>
-                </div>
-                {!isExpanded && headerDirty && (
-                  <div className="flex justify-center mt-3">
-                    <button
-                      onClick={() => handleSaveMatchDetails(match)}
-                      disabled={savingId === match.id}
-                      className="text-xs font-mono bg-yellow-500 text-black px-4 py-2 hover:bg-white transition-colors h-9 disabled:opacity-50 uppercase tracking-widest font-black"
-                    >
-                      {savingId === match.id ? 'Saving...' : 'Save Details'}
-                    </button>
-                  </div>
-                )}
+            <div key={match.id} className={`${CARD} space-y-4`}>
+              <div className="flex flex-wrap items-center gap-2">
+                <StatusBadge status={match.status} />
+                <span className="font-mono text-sm tabular-nums text-muted">{match.date}</span>
               </div>
 
-              {/* Expanded: Events & AI Commentary */}
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                {sides.map(({ side, label, name }) => {
+                  const scoreKey = `${match.id}:${side}Score`;
+                  const score = match[`${side}Score`];
+                  return (
+                    <div key={side} className="min-w-0 space-y-2 rounded-md border border-line p-3">
+                      <h4 className="break-words font-display font-semibold">{name}</h4>
+                      <div className="flex items-center gap-2">
+                        <Button variant="secondary" aria-label={`Remove goal, ${name}`} onClick={() => handleQuickScore(match.id, side, -1)}>
+                          <Minus aria-hidden="true" size={16} />
+                        </Button>
+                        <input
+                          type="number"
+                          min="0"
+                          aria-label={`${label} score, ${title}`}
+                          className="min-h-11 w-20 min-w-0 rounded-md border border-muted/60 bg-surface text-center font-mono text-2xl tabular-nums text-text"
+                          value={scoreDrafts[scoreKey] ?? score ?? ''}
+                          placeholder="–"
+                          onChange={e => setScoreDrafts(prev => ({ ...prev, [scoreKey]: e.target.value }))}
+                          onBlur={() => commitScore(match, `${side}Score`)}
+                          onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+                        />
+                        <Button variant="secondary" aria-label={`Add goal, ${name}`} onClick={() => handleQuickScore(match.id, side, 1)}>
+                          <Plus aria-hidden="true" size={16} />
+                        </Button>
+                      </div>
+                      <Field
+                        label={`${label} display name`}
+                        value={draft?.[`${side}TeamName`] ?? match[`${side}TeamName`] ?? ''}
+                        placeholder={name}
+                        onChange={e => editDraft(match.id, { [`${side}TeamName`]: e.target.value })}
+                      />
+                      <label className="flex min-h-11 w-fit items-center gap-2 text-sm">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(draft?.[`${side}TeamTbd`] ?? match[`${side}TeamTbd`])}
+                          onChange={e => editDraft(match.id, { [`${side}TeamTbd`]: e.target.checked })}
+                          className="size-5 accent-accent"
+                        />
+                        Show TBD
+                      </label>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {!isExpanded && headerDirty && (
+                <Button disabled={savingId === match.id} onClick={() => handleSaveMatchDetails(match)}>
+                  {savingId === match.id ? 'Saving...' : 'Save details'}
+                </Button>
+              )}
+
+              <Field as="select" label="Match status" value={match.status} onChange={e => handleStatusChange(match.id, e.target.value as Match['status'])}>
+                {STATUSES.map(v => <option key={v} value={v}>{v}</option>)}
+              </Field>
+              <div className="flex flex-wrap gap-2">
+                <Button variant="secondary" onClick={() => handleStatusChange(match.id, 'LIVE')}>Set Live</Button>
+                <Button variant="secondary" onClick={() => handleStatusChange(match.id, 'FINISHED')}>Set Finished</Button>
+                <Button variant="secondary" aria-expanded={isExpanded} onClick={() => setExpandedMatchId(isExpanded ? null : match.id)}>
+                  {isExpanded ? <ChevronUp aria-hidden="true" size={16} /> : <ChevronDown aria-hidden="true" size={16} />}
+                  Events and AI
+                </Button>
+                <Button variant="danger" className="ml-auto" aria-label={`Delete match ${title}`} disabled={deletingId === match.id} onClick={() => handleDeleteMatch(match.id)}>
+                  <Trash2 aria-hidden="true" size={16} />
+                </Button>
+              </div>
+
               {isExpanded && (
-                <div className="border-t border-white/10 p-4 sm:p-5 space-y-6">
-                  {/* Existing Events */}
+                <div className="min-w-0 space-y-6 border-t border-line pt-4">
                   {match.events && match.events.length > 0 && (
                     <div>
-                      <h4 className="text-[10px] font-mono uppercase tracking-widest text-white/50 mb-3">Match Events</h4>
-                      <div className="space-y-2">
+                      <h4 className="mb-2 font-display font-semibold">Match events</h4>
+                      <ul className="space-y-2">
                         {match.events.map(ev => (
-                          <div key={ev.id} className="flex gap-3 text-xs font-mono bg-white/5 px-3 py-2">
-                            <span className="text-yellow-500 w-8 flex-shrink-0">{ev.time}</span>
-                            <span className={`px-1.5 py-0.5 text-[9px] uppercase flex-shrink-0 self-start ${ev.type === 'Goal' ? 'bg-yellow-500 text-black' : ev.type === 'Yellow Card' ? 'bg-yellow-300 text-black' : ev.type === 'Red Card' ? 'bg-red-500 text-white' : 'bg-white/10 text-white'}`}>
-                              {ev.type}
-                            </span>
-                            <span className="text-white/70 leading-relaxed">{ev.description}</span>
-                          </div>
+                          <li key={ev.id} className="flex flex-wrap gap-x-3 text-sm">
+                            <span className="font-mono tabular-nums">{ev.time}</span>
+                            <span className="font-semibold">{ev.type}</span>
+                            <span className="min-w-0 break-words text-muted">{ev.description}</span>
+                          </li>
                         ))}
-                      </div>
+                      </ul>
                     </div>
                   )}
 
-                  {/* Add Event Form */}
-                  <div>
-                    <h4 className="text-[10px] font-mono uppercase tracking-widest text-white/50 mb-3">Add Event</h4>
-                    <div className="flex flex-wrap gap-2 mb-3">
-                      {(['Goal','Yellow Card','Red Card','Substitution','Commentary'] as PlayEvent['type'][]).map(type => (
-                        <button
-                          key={type}
-                          type="button"
-                          onClick={() => handleQuickEvent(match.id, type)}
-                          className="text-[10px] font-mono uppercase tracking-widest border border-white/20 px-3 py-1.5 hover:bg-white/10 text-white/70"
-                        >
-                          {type}
-                        </button>
+                  <div className="space-y-3">
+                    <h4 className="font-display font-semibold">Add event</h4>
+                    <div className="flex flex-wrap gap-2">
+                      {EVENT_TYPES.map(type => (
+                        <Button key={type} variant="secondary" onClick={() => handleQuickEvent(match.id, type)}>{type}</Button>
                       ))}
                     </div>
-                    <form onSubmit={e => handleAddEvent(match.id, e)} className="flex flex-col sm:flex-row gap-2">
-                      <input
-                        type="text"
-                        value={eventForm.time}
-                        onChange={e => setEventForms(prev => ({ ...prev, [match.id]: { ...eventForm, time: e.target.value } }))}
-                        placeholder="45'"
-                        className="w-full sm:w-16 bg-white/5 border border-white/20 px-2 py-2 text-white text-xs focus:outline-none focus:border-yellow-500 font-mono h-9"
-                      />
-                      <select
-                        value={eventForm.type}
-                        onChange={e => setEventForms(prev => ({ ...prev, [match.id]: { ...eventForm, type: e.target.value as PlayEvent['type'] } }))}
-                        className="bg-[#0A0A0B] border border-white/20 px-2 py-2 text-white text-xs focus:outline-none focus:border-yellow-500 font-mono h-9 sm:w-36"
-                      >
-                        <option>Goal</option>
-                        <option>Yellow Card</option>
-                        <option>Red Card</option>
-                        <option>Substitution</option>
-                        <option>Commentary</option>
-                      </select>
-                      <input
-                        type="text"
-                        value={eventForm.description}
-                        onChange={e => setEventForms(prev => ({ ...prev, [match.id]: { ...eventForm, description: e.target.value } }))}
-                        placeholder="Event description..."
-                        className="flex-1 bg-white/5 border border-white/20 px-3 py-2 text-white text-xs focus:outline-none focus:border-yellow-500 font-mono h-9"
-                      />
-                      <button type="submit" className="bg-white text-black font-black uppercase tracking-tighter px-4 py-2 hover:bg-yellow-500 transition-colors h-9 text-xs flex-shrink-0">
-                        Add
-                      </button>
+                    <form onSubmit={e => handleAddEvent(match.id, e)} onInvalid={() => setTried(match.id)} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <Field label="Minute" required value={eventForm.time} placeholder="45'" error={missing(match.id, eventForm.time, 'Minute')} onChange={e => editEvent({ time: e.target.value })} />
+                      <Field as="select" label="Event type" value={eventForm.type} onChange={e => editEvent({ type: e.target.value as PlayEvent['type'] })}>
+                        {EVENT_TYPES.map(type => <option key={type}>{type}</option>)}
+                      </Field>
+                      <Field className="sm:col-span-2" label="Description" required value={eventForm.description} error={missing(match.id, eventForm.description, 'Description')} onChange={e => editEvent({ description: e.target.value })} />
+                      <Button type="submit" className="sm:col-span-2 sm:justify-self-start">Add event</Button>
                     </form>
                   </div>
 
-                  {/* AI Commentary */}
-                  <div>
-                    <h4 className="text-[10px] font-mono uppercase tracking-widest text-white/50 mb-3">AI Commentary (Gemini)</h4>
-                    {match.aiCommentary && !ai?.result && (
-                      <p className="text-xs text-white/60 bg-white/5 border border-white/10 p-3 mb-3 leading-relaxed">{match.aiCommentary}</p>
-                    )}
-                    <button
-                      onClick={() => handleGenerateAI(match)}
-                      disabled={ai?.loading}
-                      className="flex items-center gap-2 text-xs font-mono border border-yellow-500/30 bg-yellow-500/5 px-4 py-2 hover:bg-yellow-500/10 transition-colors text-yellow-500 h-9 disabled:opacity-50"
-                    >
-                      <Sparkles className="w-3.5 h-3.5" />
-                      <span className="uppercase tracking-widest">{ai?.loading ? 'Generating...' : 'Generate AI Commentary'}</span>
-                    </button>
+                  <div className="space-y-3">
+                    <h4 className="font-display font-semibold">AI commentary (Gemini)</h4>
+                    {match.aiCommentary && !ai?.result && <p className="break-words text-sm text-muted">{match.aiCommentary}</p>}
+                    <Button variant="secondary" disabled={ai?.loading} onClick={() => handleGenerateAI(match)}>
+                      <Sparkles aria-hidden="true" size={16} />
+                      {ai?.loading ? 'Generating...' : 'Generate AI commentary'}
+                    </Button>
                     {ai?.result && (
-                      <div className="mt-3 space-y-3">
-                        <p className="text-xs text-white/80 bg-white/5 border border-white/10 p-4 leading-relaxed">{ai.result}</p>
-                        <button
-                          onClick={() => handleSaveAI(match)}
-                          disabled={savingId === match.id || ai.saved}
-                          className="text-xs font-mono bg-yellow-500 text-black px-4 py-2 hover:bg-white transition-colors h-9 disabled:opacity-50 uppercase tracking-widest font-black"
-                        >
-                          {ai.saved ? '✓ Saved to Match' : savingId === match.id ? 'Saving...' : 'Save to Match'}
-                        </button>
+                      <div className="space-y-3">
+                        <p className="break-words text-sm">{ai.result}</p>
+                        <Button disabled={savingId === match.id || ai.saved} onClick={() => handleSaveAI(match)}>
+                          {ai.saved ? 'Saved to match' : savingId === match.id ? 'Saving...' : 'Save to match'}
+                        </Button>
                       </div>
                     )}
                   </div>
 
-                  {/* Stream & Highlights + Stats */}
-                  <div>
-                    <h4 className="text-[10px] font-mono uppercase tracking-widest text-white/50 mb-3">Stream & Highlights</h4>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
-                      <input
-                        type="url"
-                        value={draft?.streamUrl ?? match.streamUrl ?? ''}
-                        onChange={e => editDraft(match.id, { streamUrl: e.target.value })}
-                        placeholder="https://www.youtube.com/embed/..."
-                        className="w-full bg-white/5 border border-white/20 px-3 py-2 text-white text-xs focus:outline-none focus:border-yellow-500 font-mono h-9"
-                      />
-                      <input
-                        type="url"
-                        value={draft?.highlightsUrl ?? match.highlightsUrl ?? ''}
-                        onChange={e => editDraft(match.id, { highlightsUrl: e.target.value })}
-                        placeholder="https://www.youtube.com/embed/..."
-                        className="w-full bg-white/5 border border-white/20 px-3 py-2 text-white text-xs focus:outline-none focus:border-yellow-500 font-mono h-9"
-                      />
+                  <div className="space-y-3">
+                    <h4 className="font-display font-semibold">Stream, highlights and stats</h4>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <Field label="Stream URL" type="url" value={draft?.streamUrl ?? match.streamUrl ?? ''} onChange={e => editDraft(match.id, { streamUrl: e.target.value })} />
+                      <Field label="Highlights URL" type="url" value={draft?.highlightsUrl ?? match.highlightsUrl ?? ''} onChange={e => editDraft(match.id, { highlightsUrl: e.target.value })} />
                     </div>
-
-                    <h4 className="text-[10px] font-mono uppercase tracking-widest text-white/50 mb-3">Match Stats</h4>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                      <div className="space-y-1.5">
-                        <label className="text-[10px] font-mono uppercase tracking-widest text-white/50 block">Possession %</label>
-                        <div className="flex gap-2">
-                          <input
-                            type="number"
-                            min="0"
-                            max="100"
-                            value={statPair(match, 'possession')[0]}
-                            onChange={e => editStat(match, 'possession', 0, e.target.value)}
-                            className="w-full bg-white/5 border border-white/20 px-3 py-2 text-white text-xs focus:outline-none focus:border-yellow-500 font-mono h-9"
-                          />
-                          <input
-                            type="number"
-                            min="0"
-                            max="100"
-                            value={statPair(match, 'possession')[1]}
-                            onChange={e => editStat(match, 'possession', 1, e.target.value)}
-                            className="w-full bg-white/5 border border-white/20 px-3 py-2 text-white text-xs focus:outline-none focus:border-yellow-500 font-mono h-9"
-                          />
-                        </div>
+                    {STATS.map(stat => (
+                      <div key={stat.key} className="grid grid-cols-2 gap-3">
+                        {sides.map(({ side, label }, i) => (
+                          <Field key={side} label={`${label} ${stat.label}`} type="number" min="0" max={stat.max} value={statPair(match, stat.key)[i]} onChange={e => editStat(match, stat.key, i as 0 | 1, e.target.value)} />
+                        ))}
                       </div>
-
-                      <div className="space-y-1.5">
-                        <label className="text-[10px] font-mono uppercase tracking-widest text-white/50 block">Shots</label>
-                        <div className="flex gap-2">
-                          <input
-                            type="number"
-                            min="0"
-                            value={statPair(match, 'shots')[0]}
-                            onChange={e => editStat(match, 'shots', 0, e.target.value)}
-                            className="w-full bg-white/5 border border-white/20 px-3 py-2 text-white text-xs focus:outline-none focus:border-yellow-500 font-mono h-9"
-                          />
-                          <input
-                            type="number"
-                            min="0"
-                            value={statPair(match, 'shots')[1]}
-                            onChange={e => editStat(match, 'shots', 1, e.target.value)}
-                            className="w-full bg-white/5 border border-white/20 px-3 py-2 text-white text-xs focus:outline-none focus:border-yellow-500 font-mono h-9"
-                          />
-                        </div>
-                      </div>
-
-                      <div className="space-y-1.5">
-                        <label className="text-[10px] font-mono uppercase tracking-widest text-white/50 block">Fouls</label>
-                        <div className="flex gap-2">
-                          <input
-                            type="number"
-                            min="0"
-                            value={statPair(match, 'fouls')[0]}
-                            onChange={e => editStat(match, 'fouls', 0, e.target.value)}
-                            className="w-full bg-white/5 border border-white/20 px-3 py-2 text-white text-xs focus:outline-none focus:border-yellow-500 font-mono h-9"
-                          />
-                          <input
-                            type="number"
-                            min="0"
-                            value={statPair(match, 'fouls')[1]}
-                            onChange={e => editStat(match, 'fouls', 1, e.target.value)}
-                            className="w-full bg-white/5 border border-white/20 px-3 py-2 text-white text-xs focus:outline-none focus:border-yellow-500 font-mono h-9"
-                          />
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="flex gap-2 mt-3">
-                      <button
-                        onClick={() => handleSaveMatchDetails(match)}
-                        disabled={savingId === match.id}
-                        className="text-xs font-mono bg-yellow-500 text-black px-4 py-2 hover:bg-white transition-colors h-9 disabled:opacity-50 uppercase tracking-widest font-black"
-                      >
-                        {savingId === match.id ? 'Saving...' : 'Save Details'}
-                      </button>
-                      <button
-                        onClick={() => discardDraft(match.id)}
-                        className="text-xs font-mono bg-white/5 text-white px-4 py-2 hover:bg-white/10 transition-colors h-9 uppercase tracking-widest"
-                      >
-                        Reset
-                      </button>
+                    ))}
+                    <div className="flex flex-wrap gap-2">
+                      <Button disabled={savingId === match.id} onClick={() => handleSaveMatchDetails(match)}>
+                        {savingId === match.id ? 'Saving...' : 'Save details'}
+                      </Button>
+                      <Button variant="secondary" onClick={() => discardDraft(match.id)}>Reset</Button>
                     </div>
                   </div>
                 </div>
