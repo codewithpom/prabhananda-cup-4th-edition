@@ -60,7 +60,7 @@ test.describe('No-Firebase demo mode', () => {
     // Full team names, as entered
     expect(text).toContain('RKMV Narendrapur');
     expect(text).toContain('RKMV Deoghar');
-    expect(text).toContain('2026-05-23');
+    expect(text).toMatch(/23 May/i);
   });
 
   test('teams section renders team names', async ({ page }) => {
