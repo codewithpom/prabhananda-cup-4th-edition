@@ -22,7 +22,7 @@ function start(command, args, name) {
 }
 
 // Start Firebase emulators via npx to avoid PATH issues on Windows
-const emu = start(firebaseCommand, ['firebase', 'emulators:start', '--only', 'database,auth'], 'firebase-emulator');
+const emu = start(firebaseCommand, ['firebase', 'emulators:start', '--only', 'database,auth', '--config', 'firebase.emulator.json'], 'firebase-emulator');
 
 // Delay starting the dev server slightly so emulators can initialize
 setTimeout(() => {

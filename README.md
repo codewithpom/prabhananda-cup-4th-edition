@@ -112,6 +112,8 @@ const firebaseConfig = {
 
 3. Click **Publish**. This allows anyone to read tournament data while restricting all writes to the authenticated admin user.
 
+The deployed project uses a stricter write rule from `database.rules.json`: only the listed admin account ID may write. To add an admin, add their User UID to that rule and run `firebase deploy --only database --project <project-id>`. Local emulators use `database.rules.emulator.json`.
+
 ### Step 6 — Create `.env.local`
 
 In the project root, copy the example file and fill in your values:
