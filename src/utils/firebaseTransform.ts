@@ -44,7 +44,7 @@ function resolveTeamDisplayName(
 ): string {
   if (isTbd) return 'TBD';
   const trimmedOverride = overrideName?.trim();
-  return trimmedOverride || teamName || 'Unknown';
+  return trimmedOverride || teamName || 'TBD';
 }
 
 // "45+2'" -> [45, 2]; times without a leading number sort last.

@@ -25,7 +25,8 @@ export default function TournamentTab() {
             <Field label="Official partner or sponsor" value={form.officialPartner || ''} onChange={e => set('officialPartner', e.target.value)} hint="Shown in the match details" />
             <Field label="Referee" value={form.referee || ''} onChange={e => set('referee', e.target.value)} hint="Shown under match coverage" />
           </div>
-          <Field as="select" label="Audio language" value={form.audioLanguage || LANGUAGES[0]} onChange={e => set('audioLanguage', e.target.value)} hint="Language tag shown on the match details card">
+          <Field as="select" label="Audio language" value={form.audioLanguage || ''} onChange={e => set('audioLanguage', e.target.value)} hint="Language tag shown on the match details card">
+            <option value="">Not set</option>
             {LANGUAGES.map(l => <option key={l} value={l}>{l}</option>)}
           </Field>
         </>

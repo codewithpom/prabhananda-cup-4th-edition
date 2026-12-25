@@ -5,6 +5,7 @@ import { formatDate } from './Fixtures';
 import Button from './ui/Button';
 import SectionHeading from './ui/SectionHeading';
 import StatusBadge from './ui/StatusBadge';
+import { isAwaitingResult } from '../utils/kickoff';
 import TeamCrest from './ui/TeamCrest';
 
 const HEADINGS = { LIVE: 'Live now', UPCOMING: 'Next match', FINISHED: 'Latest result' };
@@ -31,15 +32,15 @@ export default function LiveMatch() {
   const [streamId, setStreamId] = useState<string | null>(null);
   // fixtures arrive in chronological order
   const match = fixtures.find(m => m.status === 'LIVE')
-    ?? fixtures.find(m => m.status === 'UPCOMING')
-    ?? fixtures[fixtures.length - 1];
+    ?? fixtures.find(m => m.status === 'UPCOMING' && !isAwaitingResult(m))
+    ?? [...fixtures].reverse().find(m => m.status === 'FINISHED');
 
   if (!match) {
     return (
       <section id="live" className="border-y border-line py-12 sm:py-20">
         <div className="mx-auto max-w-7xl page-x">
           <SectionHeading title="Match centre" />
-          <p className="text-sm text-muted">No matches have been published yet.</p>
+          <p className="text-sm text-muted">{fixtures.length ? 'No live or upcoming match right now.' : 'No matches have been published yet.'}</p>
         </div>
       </section>
     );

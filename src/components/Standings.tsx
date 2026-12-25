@@ -23,7 +23,7 @@ function GroupTable({ group, rows }: GroupStanding & { key?: string }) {
     <div className="min-w-0 rounded-lg border border-line bg-raised px-2 sm:px-3">
       <table className="w-full border-collapse text-sm">
         <caption className="px-1 pt-3 text-left font-display text-lg font-semibold">
-          {group ? `Group ${group}` : 'No group assigned'}
+          {group ? `Group ${group}` : 'All teams'}
         </caption>
         <thead>
           <tr className="border-b border-line text-xs text-muted">
@@ -61,7 +61,10 @@ function GroupTable({ group, rows }: GroupStanding & { key?: string }) {
 
 export default function Standings() {
   const { teams, fixtures } = useAppContext();
-  const groups = computeStandings(teams, fixtures);
+  const all = computeStandings(teams, fixtures);
+  // Once any team has a group, teams without one are left out of the tables.
+  const grouped = all.filter(g => g.group);
+  const groups = grouped.length ? grouped : all;
   const scorers = computeTopScorers(teams, fixtures);
   const hasResults = groups.some(g => g.rows.some(r => r.played > 0));
 

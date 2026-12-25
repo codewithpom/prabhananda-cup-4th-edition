@@ -62,3 +62,8 @@ test('real data is never replaced by sample data', () => {
 test('retired Gemini model is gone', () => {
   expect(read('src/services/gemini.ts')).not.toContain('gemini-2.0');
 });
+
+test('a team that is not decided or no longer exists shows as TBD', () => {
+  const [m] = transformMatches({ m: match({ homeTeamId: 'tbd', awayTeamId: 'deleted' }) }, teams);
+  expect([m.homeTeam.name, m.awayTeam.name]).toEqual(['TBD', 'TBD']);
+});

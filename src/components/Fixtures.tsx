@@ -2,6 +2,7 @@ import { useAppContext } from '../AppContext';
 import type { Match, Team } from '../types';
 import SectionHeading from './ui/SectionHeading';
 import StatusBadge from './ui/StatusBadge';
+import { isAwaitingResult } from '../utils/kickoff';
 import TeamCrest from './ui/TeamCrest';
 
 export const formatDate = (date: string) => {
@@ -34,7 +35,7 @@ function MatchLink({ match }: { match: Match }) {
           {formatDate(match.date)}
           {match.time && ` · ${match.time} IST`}
         </span>
-        <StatusBadge status={match.status} />
+        {!isAwaitingResult(match) && <StatusBadge status={match.status} />}
       </span>
       <span className="flex flex-col gap-2">
         <TeamRow team={match.homeTeam} score={played ? match.homeScore : undefined} />
@@ -51,7 +52,8 @@ export default function Fixtures() {
   // fixtures arrive in chronological order
   const groups = [
     { title: 'Live', matches: fixtures.filter(m => m.status === 'LIVE') },
-    { title: 'Upcoming', matches: fixtures.filter(m => m.status === 'UPCOMING') },
+    { title: 'Upcoming', matches: fixtures.filter(m => m.status === 'UPCOMING' && !isAwaitingResult(m)) },
+    { title: 'Awaiting result', matches: fixtures.filter(m => isAwaitingResult(m)) },
     { title: 'Results', matches: fixtures.filter(m => m.status === 'FINISHED').reverse() },
   ].filter(g => g.matches.length > 0);
 
