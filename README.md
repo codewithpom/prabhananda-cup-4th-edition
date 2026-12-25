@@ -6,6 +6,16 @@ The site delivers live match scores, real-time updates via Firebase, AI-generate
 
 ---
 
+## Current status (25 December 2026)
+
+- **Live site:** <https://prabhananda-cup-4th-edition.vercel.app>
+- **Firebase project:** `prabhananda-cup-4th-adc0d`
+- **Deploys:** Vercel's Git integration deploys every push to `main` to production.
+- **Security:** public sign-up is off, and only one admin account can write to the database (see [Live security settings](#live-security-settings)).
+- **Open items:** see [Still to do](#still-to-do).
+
+---
+
 ## Features
 
 - **Live Scores** — Real-time scoreboard with automatic updates pushed to every connected client via Firebase Realtime Database
@@ -13,8 +23,8 @@ The site delivers live match scores, real-time updates via Firebase, AI-generate
 - **Match Statistics** — Possession, shots, and fouls displayed for each match
 - **Match Links** — Each match opens in a details view at a shareable `#/match/<id>` address; the browser Back button closes it
 - **AI Commentary** — Gemini AI generates a short match write-up on demand (see the API key note below)
-- **Fixtures & Results** — Full fixture list with status badges (Upcoming / Live / Finished) and final scores
-- **Group Standings** — Computed league tables per group and a top-scorers list, derived from the fixtures
+- **Fixtures & Results** — Full fixture list grouped as Live, Upcoming, Awaiting result (kickoff more than three hours ago with no result entered) and Results. An undecided or deleted team shows as TBD
+- **Group Standings** — League tables per group and a top-scorers list, derived from finished matches. Matches between teams of different groups do not count, and once any team has a group, teams without one are left out. Top scorers need a player chosen on each goal event
 - **Match Highlights** — Embedded YouTube highlights for completed matches
 - **Team Rosters** — Squad cards with player photos, positions, and bios
 - **Sponsor Showcase** — Tiered sponsor display (Title / Platinum / Gold) with links
@@ -76,6 +86,7 @@ Open [http://localhost:3000](http://localhost:3000). The full UI will render wit
 1. In the left sidebar go to **Build > Authentication > Sign-in method**.
 2. Click **Email/Password** and toggle it **Enabled**. Save.
 3. Go to the **Users** tab and click **Add user**. Enter the email and password you want to use for the admin panel. Save these credentials — you'll need them to log in.
+4. Go to **Settings > User actions**, untick **Enable create (sign-up)** and save. Otherwise anyone can create an account.
 
 ### Step 4 — Get your Web App config
 
@@ -110,7 +121,7 @@ const firebaseConfig = {
 }
 ```
 
-3. Click **Publish**. This allows anyone to read tournament data while restricting all writes to the authenticated admin user.
+3. Click **Publish**. Anyone can read tournament data, and any signed-in account can write, which is why sign-up must be off (Step 3).
 
 The deployed project uses a stricter write rule from `database.rules.json`: only the listed admin account ID may write. To add an admin, add their User UID to that rule and run `firebase deploy --only database --project <project-id>`. Local emulators use `database.rules.emulator.json`.
 
@@ -147,7 +158,9 @@ Run the seed script **once** to push the initial teams, fixtures, and sponsors i
 npm run seed
 ```
 
-> **Important:** Only run this once against a fresh database. Re-running will overwrite any live data you have edited through the admin panel.
+> **Important:** Only run this once against a fresh database. It replaces everything in the database, including data edited through the admin panel.
+>
+> The seed script does not sign in, so a database that requires `auth != null` to write (or is in locked mode) rejects it. It cannot be used against the live project; add data through the admin panel there.
 
 ### Step 8 — Start the dev server
 
@@ -204,7 +217,7 @@ Click **Deploy**. Subsequent pushes to `main` will trigger automatic production 
 
 ## GitHub Actions CI/CD
 
-The workflow at `.github/workflows/deploy.yml` automatically type-checks, builds, and deploys the project on every push to `main` and every pull request targeting `main`.
+The workflow at `.github/workflows/deploy.yml` is meant to type-check, build, and deploy the project on every push to `main` and every pull request targeting `main`. It failed on its last checked runs (June 2026), probably because the `VERCEL_*` secrets are not set in the repository. Production is deployed by Vercel's Git integration regardless. The workflow does not run the Playwright tests.
 
 Add the following secrets to your GitHub repository under **Settings > Secrets and variables > Actions**:
 
@@ -228,7 +241,7 @@ To obtain `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID`, run `npx vercel link` locally
 
 ## Admin Panel
 
-The admin panel (Command Center) allows authorized users to manage the tournament in real time.
+The admin panel allows authorized users to manage the tournament in real time.
 
 **Accessing the panel:**
 
@@ -251,6 +264,64 @@ The panel has seven tabs:
 The panel also has a "Sample data" toggle (see Demo Mode above).
 
 All changes write directly to Firebase and are broadcast in real time to every visitor currently on the site.
+
+---
+
+## Live security settings
+
+Applied to the live Firebase project on 25 December 2026:
+
+| Setting | Value |
+|---|---|
+| Authentication > Settings > User actions > Enable create (sign-up) | Off |
+| Sign-in providers | Email/Password only |
+| Realtime Database read | Public |
+| Realtime Database write | One admin account ID, as in `database.rules.json` |
+
+- **Add an admin:** create the user in **Authentication > Users**, add their User UID to the `.write` rule in `database.rules.json`, then run `firebase deploy --only database --project prabhananda-cup-4th-adc0d`.
+- **Deploy rules with `--only database`.** `firebase.json` also holds Authentication settings, which a full `firebase deploy` would apply.
+- **Local emulators** use `firebase.emulator.json` and `database.rules.emulator.json`, where any signed-in test account can write.
+
+---
+
+## Tests
+
+```bash
+npx playwright install chromium   # first time only
+npm run lint                      # type check
+npm test                          # Playwright; port 3000 must be free
+```
+
+The tests run on sample data. `tests/harness/admin.html` renders the admin panel with a fake admin for layout and error tests; it is not part of the build.
+
+---
+
+## What changed in the December 2026 makeover
+
+- Removed invented content: made-up summaries, statistics, referee and partner names, a fake recording badge and placeholder video links. Missing information now says so.
+- Fixed lost team names and rosters, failing saves and a retired Gemini model (now `gemini-3.8-flash`). Failed saves show an error.
+- Redesigned for phones, with shareable match links and a working Back button. Design notes are in `DESIGN.md`.
+- Added standings, top scorers, editing of match events and players, and confirmation before deleting.
+- Removed from the admin panel: the text preview on the Hero tab and the label over the map preview.
+- Smaller images, a favicon and removal of unused code and packages.
+
+---
+
+## Still to do
+
+- [ ] Sign in to the live admin panel, change something and save, to confirm the new write rule accepts the admin account.
+- [ ] Enter results for the July 2026 matches.
+- [ ] Give the remaining teams a group.
+- [ ] Choose the home team again for match 4.
+- [ ] Replace the sponsor logo that does not load (Swami Vivekananda Institute of Science & Technology).
+- [ ] Replace stock-photo team logos with school crests.
+- [ ] Update the header badge, which still reads "Match day 01 — Upcoming".
+- [ ] Restrict the Gemini API key if the live site uses one.
+- [ ] Confirm photo consent for the under-16 players.
+- [ ] Fix or remove the GitHub Actions deploy workflow.
+- [ ] A match's detail window still says "Upcoming" after its date has passed.
+
+Not yet tried against the live project: admin sign-in and saving, a Gemini request, the Share button and `npm run start:local`.
 
 ---
 
