@@ -18,9 +18,9 @@ test.describe('Admin panel login', () => {
     await gearBtn.click();
 
     // Login form should appear
-    await expect(page.getByText('COMMAND CENTER')).toBeVisible({ timeout: 5000 });
-    await expect(page.locator('input[placeholder="EMAIL"]')).toBeVisible();
-    await expect(page.locator('input[placeholder="PASSWORD"]')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Admin sign in' })).toBeVisible({ timeout: 5000 });
+    await expect(page.getByLabel('Email')).toBeVisible();
+    await expect(page.getByLabel('Password')).toBeVisible();
 
     await page.screenshot({ path: 'test-results/admin-login-form.png' });
     console.log('Console errors so far:', consoleErrors);
@@ -33,17 +33,17 @@ test.describe('Admin panel login', () => {
     await page.waitForTimeout(500);
 
     await page.locator('button[title="Admin Access"]').click();
-    await expect(page.locator('input[placeholder="EMAIL"]')).toBeVisible({ timeout: 5000 });
+    await expect(page.getByLabel('Email')).toBeVisible({ timeout: 5000 });
 
     // Attempt login with bad credentials to see what error Firebase returns
-    await page.fill('input[placeholder="EMAIL"]', 'wrong@example.com');
-    await page.fill('input[placeholder="PASSWORD"]', 'wrongpassword');
+    await page.getByLabel('Email').fill('wrong@example.com');
+    await page.getByLabel('Password').fill('wrongpassword');
     await page.click('button[type="submit"]');
 
     // Wait for error to appear (Firebase auth round-trip can take a second)
     await page.waitForTimeout(4000);
 
-    const errorEl = page.locator('p.text-red-500');
+    const errorEl = page.getByRole('alert').or(page.locator('form p.text-danger')).first();
     const errorText = await errorEl.textContent().catch(() => '(no error element found)');
     console.log('Auth error message:', errorText);
 

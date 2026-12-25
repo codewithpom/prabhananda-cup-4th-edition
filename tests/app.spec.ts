@@ -47,7 +47,8 @@ test.describe('No-Firebase demo mode', () => {
     const liveSection = page.locator('#live');
     await expect(liveSection).toBeVisible({ timeout: 5000 });
     const text = await liveSection.innerText();
-    expect(text).toMatch(/MATCH\s+01/i);
+    expect(text).toContain('RKMV Narendrapur');
+    expect(text).toContain('RKMV Deoghar');
   });
 
   test('fixtures section renders match data', async ({ page }) => {
@@ -56,9 +57,9 @@ test.describe('No-Firebase demo mode', () => {
     const fixturesSection = page.locator('#fixtures');
     await expect(fixturesSection).toBeVisible({ timeout: 5000 });
     const text = await fixturesSection.innerText();
-    // Fixtures renders team names in uppercase
-    expect(text).toContain('RKMV NARENDRAPUR');
-    expect(text).toContain('RKMV DEOGHAR');
+    // Full team names, as entered
+    expect(text).toContain('RKMV Narendrapur');
+    expect(text).toContain('RKMV Deoghar');
     expect(text).toContain('2026-05-23');
   });
 
@@ -86,11 +87,12 @@ test.describe('No-Firebase demo mode', () => {
     expect(text).toContain('Bengal Youth');
   });
 
-  test('match details modal shows configurable broadcast metadata', async ({ page }) => {
-    await page.goto('/');
-    await page.getByRole('button', { name: /Detailed Match Center/i }).first().click();
-    await expect(page.getByText('Hindi / Bengali / English')).toBeVisible({ timeout: 5000 });
-    await expect(page.getByText(/Official Sports Partner/i)).toBeVisible({ timeout: 5000 });
+  test('match page hides broadcast metadata nobody entered', async ({ page }) => {
+    await page.goto('/#/match/m1');
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible({ timeout: 5000 });
+    await expect(dialog).not.toContainText('Hindi / Bengali / English');
+    await expect(dialog).not.toContainText(/Official Sports Partner/i);
   });
 
   test('full page screenshot', async ({ page }) => {
