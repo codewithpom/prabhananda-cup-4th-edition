@@ -6,30 +6,25 @@ import { useState, useEffect } from 'react';
 
 export default function Hero() {
   const { fixtures, setSelectedMatchId, heroContent } = useAppContext();
-  const nextMatch = [...fixtures].sort((a, b) => (a.date + a.time) < (b.date + b.time) ? -1 : 1).find(m => m.status === 'UPCOMING');
-
-  const [timeLeft, setTimeLeft] = useState({ days: 0, hours: 0, minutes: 0, seconds: 0 });
-
+  const [now, setNow] = useState(Date.now);
   useEffect(() => {
-    if (!nextMatch) return;
-    const matchTime = new Date(`${nextMatch.date}T${nextMatch.time}:00`).getTime();
-    const timer = setInterval(() => {
-      const now = new Date().getTime();
-      const distance = matchTime - now;
-      if (distance < 0) {
-        clearInterval(timer);
-        setTimeLeft({ days: 0, hours: 0, minutes: 0, seconds: 0 });
-      } else {
-        setTimeLeft({
-          days: Math.floor(distance / (1000 * 60 * 60 * 24)),
-          hours: Math.floor((distance % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60)),
-          minutes: Math.floor((distance % (1000 * 60 * 60)) / (1000 * 60)),
-          seconds: Math.floor((distance % (1000 * 60)) / 1000),
-        });
-      }
-    }, 1000);
+    const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, [nextMatch]);
+  }, []);
+
+  // Stored times are IST. Only a kickoff still in the future gets a countdown.
+  const kickoff = (m: (typeof fixtures)[number]) => new Date(`${m.date}T${m.time}:00+05:30`).getTime();
+  const nextMatch = fixtures
+    .filter(m => m.status === 'UPCOMING' && kickoff(m) > now)
+    .sort((a, b) => kickoff(a) - kickoff(b))[0];
+  const distance = nextMatch ? kickoff(nextMatch) - now : 0;
+  const timeLeft = {
+    days: Math.floor(distance / 86_400_000),
+    hours: Math.floor(distance / 3_600_000) % 24,
+    minutes: Math.floor(distance / 60_000) % 60,
+    seconds: Math.floor(distance / 1000) % 60,
+  };
+  const hasLiveStream = fixtures.some(m => m.status === 'LIVE' && m.streamUrl);
 
   const bgSrc = heroContent.backgroundImageUrl || BackgroundImage;
 
@@ -107,7 +102,6 @@ export default function Hero() {
             </div>
             <div className="mt-4 text-[10px] sm:text-xs font-bold tracking-widest uppercase opacity-80 group-hover/countdown:text-yellow-500 transition-colors flex flex-col sm:flex-row items-center gap-1 sm:gap-1.5 font-sans text-center">
               <span>{nextMatch.homeTeam.name} vs {nextMatch.awayTeam.name}</span>
-              <span className="text-[8px] sm:text-[9px] opacity-40 font-mono font-normal tracking-wide lowercase group-hover/countdown:opacity-100 transition-opacity">(click to view page)</span>
             </div>
           </motion.div>
         )}
@@ -118,13 +112,15 @@ export default function Hero() {
           transition={{ delay: 1, duration: 0.8 }}
           className="flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4 mt-8 sm:mt-10 w-full sm:w-auto"
         >
-          <a href="#live" className="group relative flex items-center justify-center gap-3 w-full sm:w-auto px-6 py-3.5 sm:px-8 sm:py-4 bg-white text-black font-black uppercase tracking-tighter overflow-hidden transition-all hover:scale-105 active:scale-95 text-sm sm:text-base">
-            <div className="absolute inset-0 bg-yellow-500 translate-y-full group-hover:translate-y-0 transition-transform duration-300 ease-in-out" />
-            <span className="relative z-10 flex items-center gap-2">
-              <Play className="w-4 h-4 sm:w-5 sm:h-5 fill-current" />
-              Watch Live
-            </span>
-          </a>
+          {hasLiveStream && (
+            <a href="#live" className="group relative flex items-center justify-center gap-3 w-full sm:w-auto px-6 py-3.5 sm:px-8 sm:py-4 bg-white text-black font-black uppercase tracking-tighter overflow-hidden transition-all hover:scale-105 active:scale-95 text-sm sm:text-base">
+              <div className="absolute inset-0 bg-yellow-500 translate-y-full group-hover:translate-y-0 transition-transform duration-300 ease-in-out" />
+              <span className="relative z-10 flex items-center gap-2">
+                <Play className="w-4 h-4 sm:w-5 sm:h-5 fill-current" />
+                Watch Live
+              </span>
+            </a>
+          )}
           <a href="#fixtures" className="w-full sm:w-auto px-6 py-3.5 sm:px-8 sm:py-4 font-black uppercase tracking-tighter text-white border border-white/20 hover:bg-white flex justify-center hover:text-black transition-colors text-sm sm:text-base">
             View Schedule
           </a>

@@ -103,14 +103,11 @@ export function transformMatches(
         }).sort(compareEvents)
       : undefined;
 
-    const rawStats = m.stats as Record<string, unknown> | undefined;
-    const stats: Match['stats'] = rawStats
-      ? {
-          possession: (rawStats.possession as [number, number]) ?? [50, 50],
-          shots: (rawStats.shots as [number, number]) ?? [0, 0],
-          fouls: (rawStats.fouls as [number, number]) ?? [0, 0],
-        }
-      : undefined;
+    // Only pairs that were actually recorded; no placeholder values.
+    const recorded = Object.entries((m.stats ?? {}) as Record<string, unknown>).filter(
+      ([key, pair]) => ['possession', 'shots', 'fouls'].includes(key) && Array.isArray(pair),
+    );
+    const stats: Match['stats'] = recorded.length ? Object.fromEntries(recorded) : undefined;
 
     return {
       id: (m.id as string) ?? id,

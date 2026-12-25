@@ -45,9 +45,9 @@ export default function Fixtures() {
                        <span className="text-xs sm:text-sm md:text-base opacity-30 italic px-2 py-1 bg-white/5 border border-white/5 text-white">VS</span>
                     ) : (
                        <div className="flex items-center justify-center gap-2 sm:gap-3 bg-white/5 border border-white/10 px-3 py-1 rounded">
-                         <span className="text-lg sm:text-2xl font-black text-yellow-500">{match.homeScore}</span>
+                         <span className="text-lg sm:text-2xl font-black text-yellow-500">{match.homeScore ?? '-'}</span>
                          <span className="opacity-30 text-xs font-normal text-white">:</span>
-                         <span className="text-lg sm:text-2xl font-black text-white">{match.awayScore}</span>
+                         <span className="text-lg sm:text-2xl font-black text-white">{match.awayScore ?? '-'}</span>
                        </div>
                     )}
                   </div>
@@ -58,13 +58,13 @@ export default function Fixtures() {
                   </div>
                 </div>
                 
-                {/* Detailed Match Page button */}
+                {/* Match details button */}
                 <button
                   onClick={() => setSelectedMatchId(match.id)}
                   className="shrink-0 py-2 px-4 sm:py-1.5 sm:px-2.5 border border-white/10 bg-white/5 hover:bg-white hover:text-black hover:border-white transition-all text-neutral-400 font-mono text-[10px] uppercase tracking-wider flex items-center justify-center gap-1 cursor-pointer"
-                  title="View match center"
+                  title="Match details"
                 >
-                   <span>Page Center</span>
+                   <span>Match details</span>
                    <ArrowUpRight className="w-3" />
                 </button>
               </div>

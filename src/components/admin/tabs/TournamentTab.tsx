@@ -51,8 +51,8 @@ export default function TournamentTab() {
           <Field label="Tournament End Date" type="date" value={form.endDate} onChange={v => handleChange('endDate', v)} />
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <Field label="Official Partner / Sponsor" value={form.officialPartner || ''} onChange={v => handleChange('officialPartner', v)} placeholder="KOLKATA ATHLETICS MEDIA" hint="Shown in the match details modal" />
-          <Field label="Referee" value={form.referee || ''} onChange={v => handleChange('referee', v)} placeholder="P. K. Bandyopadhyay" hint="Shown under match coverage" />
+          <Field label="Official Partner / Sponsor" value={form.officialPartner || ''} onChange={v => handleChange('officialPartner', v)} placeholder="Partner name" hint="Shown in the match details modal" />
+          <Field label="Referee" value={form.referee || ''} onChange={v => handleChange('referee', v)} placeholder="Referee name" hint="Shown under match coverage" />
         </div>
         <div className="space-y-1.5">
           <label className="text-[10px] font-mono uppercase tracking-widest text-white/50 block">Audio Language</label>

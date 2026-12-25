@@ -68,18 +68,19 @@ export default function LiveMatch() {
               />
             ) : (
               <>
-                <img src={StadiumImage} alt="Live Stream" className="w-full h-full object-cover opacity-80 mix-blend-luminosity" />
-                <div className="absolute inset-0 flex items-center justify-center bg-black/40 group-hover:bg-black/20 transition-colors">
-                  <button 
-                    onClick={() => setShowStream(true)}
-                    className="w-20 h-20 rounded-full bg-white/10 backdrop-blur-md flex items-center justify-center border border-white/20 cursor-pointer hover:scale-110 transition-transform"
-                  >
-                    <div className="w-0 h-0 border-t-[12px] border-t-transparent border-l-[20px] border-l-white border-b-[12px] border-b-transparent ml-2" />
-                  </button>
-                </div>
-                <div className="absolute top-4 left-4 flex gap-2">
-                   <span className="px-3 py-1 bg-red-600 text-white text-xs font-bold tracking-wider rounded">REC</span>
-                   <span className="px-3 py-1 bg-black/60 backdrop-blur-sm text-white text-xs font-mono rounded">Waiting for Stream</span>
+                <img src={StadiumImage} alt="Stadium" className="w-full h-full object-cover opacity-80 mix-blend-luminosity" />
+                <div className="absolute inset-0 flex items-center justify-center bg-black/40">
+                  {match.streamUrl ? (
+                    <button
+                      onClick={() => setShowStream(true)}
+                      aria-label="Play live stream"
+                      className="w-20 h-20 rounded-full bg-white/10 backdrop-blur-md flex items-center justify-center border border-white/20 cursor-pointer hover:scale-110 transition-transform"
+                    >
+                      <div className="w-0 h-0 border-t-[12px] border-t-transparent border-l-[20px] border-l-white border-b-[12px] border-b-transparent ml-2" />
+                    </button>
+                  ) : (
+                    <p className="px-3 py-1 bg-black/70 text-white text-xs font-mono rounded">Stream not available</p>
+                  )}
                 </div>
               </>
             )}
@@ -111,9 +112,9 @@ export default function LiveMatch() {
                 </div>
 
                 <div className="flex items-center gap-1.5 sm:gap-3 w-2/12 justify-center shrink-0">
-                  <span className="text-2xl sm:text-4xl font-black tabular-nums text-yellow-500">{match.homeScore ?? 0}</span>
+                  <span className="text-2xl sm:text-4xl font-black tabular-nums text-yellow-500">{match.homeScore ?? '-'}</span>
                   <span className="text-sm sm:text-xl opacity-30 text-white">:</span>
-                  <span className="text-2xl sm:text-4xl font-black tabular-nums text-white">{match.awayScore ?? 0}</span>
+                  <span className="text-2xl sm:text-4xl font-black tabular-nums text-white">{match.awayScore ?? '-'}</span>
                 </div>
 
                 <div className="text-center w-5/12 flex flex-col items-center min-w-0">
@@ -129,7 +130,7 @@ export default function LiveMatch() {
             <div className="mt-8 pt-6 border-t border-white/10 w-full relative z-10 flex-1 flex flex-col min-h-0">
               <h4 className="text-xs tracking-[0.2em] font-mono opacity-50 mb-4 uppercase text-white flex items-center justify-between">
                 <span>Play-by-play</span>
-                <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse inline-block" />
+                {match.status === 'LIVE' && <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse inline-block" />}
               </h4>
               <div className="space-y-4 overflow-y-auto pr-2 max-h-[220px] sm:max-h-[300px] flex-1">
                 {match.events && match.events.length > 0 ? (
@@ -145,14 +146,14 @@ export default function LiveMatch() {
                     </div>
                   ))
                 ) : (
-                  <p className="text-neutral-500 text-xs italic">Waiting for match events...</p>
+                  <p className="text-neutral-500 text-xs italic">No match events recorded</p>
                 )}
               </div>
               <button
                 onClick={() => setSelectedMatchId(match.id)}
                 className="w-full mt-4 bg-white/5 hover:bg-white text-white hover:text-black border border-white/10 hover:border-white font-mono text-[10px] uppercase py-3 font-bold tracking-wider transition-all block text-center cursor-pointer"
               >
-                Detailed Match Center
+                Match details
               </button>
             </div>
           </motion.div>

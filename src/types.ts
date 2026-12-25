@@ -41,9 +41,9 @@ export interface Match {
   highlightsUrl?: string;
   aiCommentary?: string;
   stats?: {
-    possession: [number, number];
-    shots: [number, number];
-    fouls: [number, number];
+    possession?: [number, number];
+    shots?: [number, number];
+    fouls?: [number, number];
   };
 }
 

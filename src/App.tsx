@@ -26,12 +26,17 @@ function LoadingScreen() {
 }
 
 function AppContent({ showAdmin, setShowAdmin }: { showAdmin: boolean; setShowAdmin: (val: boolean) => void }) {
-  const { selectedMatchId, isLoading } = useAppContext();
+  const { selectedMatchId, isLoading, loadError } = useAppContext();
 
   if (isLoading) return <LoadingScreen />;
 
   return (
     <div className="min-h-screen bg-[#0A0A0B] text-white font-sans selection:bg-yellow-500/30 selection:text-yellow-200 select-none">
+      {loadError && (
+        <div role="alert" className="fixed bottom-0 inset-x-0 z-40 bg-red-600 text-white text-sm text-center px-4 py-3">
+          {loadError}
+        </div>
+      )}
       <Navbar />
       <Hero />
       <LiveMatch />
