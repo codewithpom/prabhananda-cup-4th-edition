@@ -3,6 +3,7 @@ import { Trash2, Plus, X, Sparkles, ChevronDown, ChevronUp } from 'lucide-react'
 import { useAppContext } from '../../../AppContext';
 import { Match, PlayEvent } from '../../../types';
 import { generateMatchCommentary } from '../../../services/gemini';
+import { buildStats } from '../../../utils/payload';
 
 const EMPTY_EVENT: Omit<PlayEvent, 'id'> = {
   time: '',
@@ -22,6 +23,37 @@ const EMPTY_MATCH = {
   highlightsUrl: '',
 };
 
+type StatKey = 'possession' | 'shots' | 'fouls';
+type StatPair = [number | '', number | ''];
+
+// Unsaved edits only: a field is present once the admin has changed it.
+type Draft = {
+  streamUrl?: string;
+  highlightsUrl?: string;
+  stats?: Partial<Record<StatKey, StatPair>>;
+  homeTeamName?: string;
+  awayTeamName?: string;
+  homeTeamTbd?: boolean;
+  awayTeamTbd?: boolean;
+};
+
+/** Converts youtube watch / live / youtu.be links to embed URLs; anything else is returned trimmed. */
+function toEmbedUrl(value: string): string {
+  const trimmed = value.trim();
+  try {
+    const url = new URL(trimmed);
+    const host = url.hostname.replace(/^(www|m)\./, '');
+    let id: string | null | undefined;
+    if (host === 'youtu.be') id = url.pathname.split('/')[1];
+    else if (host === 'youtube.com') {
+      id = url.pathname === '/watch' ? url.searchParams.get('v') : /^\/live\/([^/]+)/.exec(url.pathname)?.[1];
+    }
+    return id ? `https://www.youtube.com/embed/${id}` : trimmed;
+  } catch {
+    return trimmed;
+  }
+}
+
 export default function MatchesTab() {
   const { fixtures, teams, updateMatch, addMatch, deleteMatch, addEvent } = useAppContext();
   const [expandedMatchId, setExpandedMatchId] = useState<string | null>(null);
@@ -32,62 +64,92 @@ export default function MatchesTab() {
   const [savingId, setSavingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
-  // Local editable fields for expanded match view (stream/highlights/stats)
-  const [editForms, setEditForms] = useState<Record<string, {
-    streamUrl?: string;
-    highlightsUrl?: string;
-    stats?: {
-      possession?: [number | '', number | ''];
-      shots?: [number | '', number | ''];
-      fouls?: [number | '', number | ''];
-    };
-    homeTeamName?: string;
-    awayTeamName?: string;
-    homeTeamTbd?: boolean;
-    awayTeamTbd?: boolean;
-  }>>({});
+  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  const [scoreDrafts, setScoreDrafts] = useState<Record<string, string>>({});
+  const [error, setError] = useState<string | null>(null);
 
-  const handleSaveMatchDetails = async (matchId: string) => {
-    const form = editForms[matchId];
-    if (!form) return;
-    const updates: Record<string, unknown> = {};
-    if (typeof form.streamUrl !== 'undefined') updates.streamUrl = form.streamUrl || null;
-    if (typeof form.highlightsUrl !== 'undefined') updates.highlightsUrl = form.highlightsUrl || null;
-    if (typeof form.homeTeamName !== 'undefined') updates.homeTeamName = form.homeTeamName.trim() || null;
-    if (typeof form.awayTeamName !== 'undefined') updates.awayTeamName = form.awayTeamName.trim() || null;
-    if (typeof form.homeTeamTbd !== 'undefined') updates.homeTeamTbd = form.homeTeamTbd;
-    if (typeof form.awayTeamTbd !== 'undefined') updates.awayTeamTbd = form.awayTeamTbd;
-    if (form.stats) {
-      const { possession, shots, fouls } = form.stats;
-      updates.stats = {
-        possession: possession ? [Number(possession[0] || 0), Number(possession[1] || 0)] : undefined,
-        shots: shots ? [Number(shots[0] || 0), Number(shots[1] || 0)] : undefined,
-        fouls: fouls ? [Number(fouls[0] || 0), Number(fouls[1] || 0)] : undefined,
-      };
-    }
-    setSavingId(matchId);
+  const attempt = async (what: string, action: () => Promise<void>): Promise<boolean> => {
+    setError(null);
     try {
-      await updateMatch(matchId, updates);
-    } finally {
-      setSavingId(null);
+      await action();
+      return true;
+    } catch (err) {
+      setError(`Could not save ${what}: ${err instanceof Error ? err.message : String(err)}`);
+      return false;
     }
   };
 
-  const handleScoreChange = async (matchId: string, field: 'homeScore' | 'awayScore', value: string) => {
-    const num = value === '' ? null : parseInt(value) || 0;
-    await updateMatch(matchId, { [field]: num });
+  const editDraft = (matchId: string, changes: Draft) =>
+    setDrafts(prev => ({ ...prev, [matchId]: { ...prev[matchId], ...changes } }));
+
+  const discardDraft = (matchId: string) =>
+    setDrafts(prev => {
+      const { [matchId]: _discarded, ...others } = prev;
+      return others;
+    });
+
+  const statPair = (match: Match, key: StatKey): StatPair =>
+    drafts[match.id]?.stats?.[key] ?? match.stats?.[key] ?? ['', ''];
+
+  const editStat = (match: Match, key: StatKey, side: 0 | 1, value: string) => {
+    const pair: StatPair = [...statPair(match, key)];
+    pair[side] = value === '' ? '' : Number(value);
+    editDraft(match.id, { stats: { ...drafts[match.id]?.stats, [key]: pair } });
+  };
+
+  const handleSaveMatchDetails = async (match: Match) => {
+    const form = drafts[match.id];
+    if (!form) return;
+    const updates: Record<string, unknown> = {};
+    if (form.streamUrl !== undefined) updates.streamUrl = toEmbedUrl(form.streamUrl) || null;
+    if (form.highlightsUrl !== undefined) updates.highlightsUrl = toEmbedUrl(form.highlightsUrl) || null;
+    if (form.homeTeamName !== undefined) updates.homeTeamName = form.homeTeamName.trim() || null;
+    if (form.awayTeamName !== undefined) updates.awayTeamName = form.awayTeamName.trim() || null;
+    if (form.homeTeamTbd !== undefined) updates.homeTeamTbd = form.homeTeamTbd;
+    if (form.awayTeamTbd !== undefined) updates.awayTeamTbd = form.awayTeamTbd;
+    if (form.stats) {
+      updates.stats = buildStats({
+        possession: statPair(match, 'possession'),
+        shots: statPair(match, 'shots'),
+        fouls: statPair(match, 'fouls'),
+      });
+    }
+    setSavingId(match.id);
+    // On failure the draft is kept so the admin can retry.
+    if (await attempt('match details', () => updateMatch(match.id, updates as Partial<Match>))) {
+      discardDraft(match.id);
+    }
+    setSavingId(null);
+  };
+
+  const clearScoreDraft = (key: string) =>
+    setScoreDrafts(prev => {
+      const { [key]: _discarded, ...others } = prev;
+      return others;
+    });
+
+  const commitScore = async (match: Match, field: 'homeScore' | 'awayScore') => {
+    const key = `${match.id}:${field}`;
+    const value = scoreDrafts[key];
+    if (value === undefined) return;
+    const num = value === '' ? null : Math.max(0, parseInt(value, 10) || 0);
+    if (num !== match[field]) {
+      await attempt('the score', () => updateMatch(match.id, { [field]: num }));
+    }
+    clearScoreDraft(key);
   };
 
   const handleStatusChange = async (matchId: string, status: Match['status']) => {
-    await updateMatch(matchId, { status });
+    await attempt('the status', () => updateMatch(matchId, { status }));
   };
 
   const handleQuickScore = async (matchId: string, team: 'home' | 'away', delta: number) => {
     const match = fixtures.find(item => item.id === matchId);
     if (!match) return;
-    const current = team === 'home' ? match.homeScore : match.awayScore;
-    const next = Math.max(0, (current ?? 0) + delta);
-    await updateMatch(matchId, { [team === 'home' ? 'homeScore' : 'awayScore']: next });
+    const field = team === 'home' ? 'homeScore' : 'awayScore';
+    const next = Math.max(0, (match[field] ?? 0) + delta);
+    clearScoreDraft(`${matchId}:${field}`);
+    await attempt('the score', () => updateMatch(matchId, { [field]: next }));
   };
 
   const handleQuickEvent = (matchId: string, type: PlayEvent['type']) => {
@@ -105,36 +167,43 @@ export default function MatchesTab() {
     e.preventDefault();
     const form = eventForms[matchId] || EMPTY_EVENT;
     if (!form.time || !form.description) return;
-    await addEvent(matchId, form);
-    setEventForms(prev => ({ ...prev, [matchId]: EMPTY_EVENT }));
+    if (await attempt('the event', () => addEvent(matchId, form))) {
+      setEventForms(prev => ({ ...prev, [matchId]: EMPTY_EVENT }));
+    }
   };
 
   const handleGenerateAI = async (match: Match) => {
+    setError(null);
     setAiState(prev => ({ ...prev, [match.id]: { loading: true, result: '', saved: false } }));
+    let result = '';
     try {
-      const result = await generateMatchCommentary(match);
-      setAiState(prev => ({ ...prev, [match.id]: { loading: false, result, saved: false } }));
-    } catch {
-      setAiState(prev => ({ ...prev, [match.id]: { loading: false, result: 'Failed to generate commentary. Check your Gemini API key.', saved: false } }));
+      result = await generateMatchCommentary(match);
+    } catch (err) {
+      setError(`AI commentary failed: ${err instanceof Error ? err.message : String(err)}`);
     }
+    setAiState(prev => ({ ...prev, [match.id]: { loading: false, result, saved: false } }));
   };
 
   const handleSaveAI = async (match: Match) => {
     const commentary = aiState[match.id]?.result;
     if (!commentary) return;
     setSavingId(match.id);
-    try {
-      await updateMatch(match.id, { aiCommentary: commentary } as Partial<Match>);
+    if (await attempt('the commentary', () => updateMatch(match.id, { aiCommentary: commentary }))) {
       setAiState(prev => ({ ...prev, [match.id]: { ...prev[match.id], saved: true } }));
-    } finally {
-      setSavingId(null);
     }
+    setSavingId(null);
   };
 
   const handleAddMatch = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!addForm.homeTeamId || !addForm.awayTeamId || !addForm.date || !addForm.time) return;
-    await addMatch({ ...addForm, streamUrl: addForm.streamUrl || undefined, highlightsUrl: addForm.highlightsUrl || undefined });
+    const { streamUrl, highlightsUrl, ...fixture } = addForm;
+    const added = await attempt('the new match', () => addMatch({
+      ...fixture,
+      ...(streamUrl.trim() && { streamUrl: toEmbedUrl(streamUrl) }),
+      ...(highlightsUrl.trim() && { highlightsUrl: toEmbedUrl(highlightsUrl) }),
+    }));
+    if (!added) return;
     setAddForm(EMPTY_MATCH);
     setShowAddMatch(false);
   };
@@ -142,36 +211,8 @@ export default function MatchesTab() {
   const handleDeleteMatch = async (matchId: string) => {
     if (!confirm('Delete this match? This cannot be undone.')) return;
     setDeletingId(matchId);
-    try {
-      await deleteMatch(matchId);
-    } finally {
-      setDeletingId(null);
-    }
-  };
-
-  const handleToggleExpand = (match: Match) => {
-    const isOpen = expandedMatchId === match.id;
-    if (isOpen) {
-      setExpandedMatchId(null);
-      return;
-    }
-    setEditForms(prev => ({
-      ...prev,
-      [match.id]: {
-        streamUrl: match.streamUrl ?? '',
-        highlightsUrl: match.highlightsUrl ?? '',
-        stats: {
-          possession: match.stats?.possession ? [match.stats.possession[0], match.stats.possession[1]] : ['', ''],
-          shots: match.stats?.shots ? [match.stats.shots[0], match.stats.shots[1]] : ['', ''],
-          fouls: match.stats?.fouls ? [match.stats.fouls[0], match.stats.fouls[1]] : ['', ''],
-        },
-        homeTeamName: match.homeTeamName ?? match.homeTeam.name,
-        awayTeamName: match.awayTeamName ?? match.awayTeam.name,
-        homeTeamTbd: Boolean(match.homeTeamTbd),
-        awayTeamTbd: Boolean(match.awayTeamTbd),
-      }
-    }));
-    setExpandedMatchId(match.id);
+    await attempt('the deletion', () => deleteMatch(matchId));
+    setDeletingId(null);
   };
 
   return (
@@ -186,6 +227,12 @@ export default function MatchesTab() {
           <span className="uppercase tracking-widest">{showAddMatch ? 'Cancel' : 'Add Match'}</span>
         </button>
       </div>
+
+      {error && (
+        <p role="alert" className="sticky top-0 z-10 bg-[#0A0A0B] border border-red-500/50 text-red-400 text-xs font-mono p-3 mb-4">
+          {error}
+        </p>
+      )}
 
       {showAddMatch && (
         <form onSubmit={handleAddMatch} className="bg-white/5 border border-yellow-500/30 p-5 mb-6 space-y-4">
@@ -237,11 +284,11 @@ export default function MatchesTab() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1.5">
               <label className="text-[10px] font-mono uppercase tracking-widest text-white/50 block">Stream URL (optional)</label>
-              <input type="url" value={addForm.streamUrl} onChange={e => setAddForm(f => ({ ...f, streamUrl: e.target.value }))} placeholder="https://youtube.com/embed/..." className="w-full bg-white/5 border border-white/20 px-3 py-2.5 text-white text-sm focus:outline-none focus:border-yellow-500 font-mono h-11" />
+              <input type="url" value={addForm.streamUrl} onChange={e => setAddForm(f => ({ ...f, streamUrl: e.target.value }))} placeholder="https://www.youtube.com/embed/..." className="w-full bg-white/5 border border-white/20 px-3 py-2.5 text-white text-sm focus:outline-none focus:border-yellow-500 font-mono h-11" />
             </div>
             <div className="space-y-1.5">
               <label className="text-[10px] font-mono uppercase tracking-widest text-white/50 block">Highlights URL (optional)</label>
-              <input type="url" value={addForm.highlightsUrl} onChange={e => setAddForm(f => ({ ...f, highlightsUrl: e.target.value }))} placeholder="https://youtube.com/embed/..." className="w-full bg-white/5 border border-white/20 px-3 py-2.5 text-white text-sm focus:outline-none focus:border-yellow-500 font-mono h-11" />
+              <input type="url" value={addForm.highlightsUrl} onChange={e => setAddForm(f => ({ ...f, highlightsUrl: e.target.value }))} placeholder="https://www.youtube.com/embed/..." className="w-full bg-white/5 border border-white/20 px-3 py-2.5 text-white text-sm focus:outline-none focus:border-yellow-500 font-mono h-11" />
             </div>
           </div>
           <button type="submit" className="bg-yellow-500 text-black font-black uppercase tracking-tighter px-6 py-2.5 hover:bg-white transition-colors h-11 text-xs">
@@ -255,6 +302,9 @@ export default function MatchesTab() {
           const isExpanded = expandedMatchId === match.id;
           const eventForm = eventForms[match.id] || EMPTY_EVENT;
           const ai = aiState[match.id];
+          const draft = drafts[match.id];
+          const teamName = (id: string) => teams.find(t => t.id === id)?.name;
+          const headerDirty = draft && [draft.homeTeamName, draft.awayTeamName, draft.homeTeamTbd, draft.awayTeamTbd].some(v => v !== undefined);
 
           return (
             <div key={match.id} className="bg-white/5 border border-white/10 hover:border-white/20 transition-colors">
@@ -289,7 +339,7 @@ export default function MatchesTab() {
                   </div>
                   <div className="flex items-center gap-2 ml-auto">
                     <button
-                      onClick={() => handleToggleExpand(match)}
+                      onClick={() => setExpandedMatchId(isExpanded ? null : match.id)}
                       className="flex items-center gap-1.5 text-xs font-mono border border-white/20 px-3 py-2 hover:bg-white/10 transition-colors text-white/50 hover:text-white h-9"
                     >
                       {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
@@ -311,16 +361,16 @@ export default function MatchesTab() {
                     <div className="flex flex-col items-end gap-2">
                       <input
                         type="text"
-                        value={editForms[match.id]?.homeTeamName ?? match.homeTeamName ?? match.homeTeam.name}
-                        onChange={e => setEditForms(prev => ({ ...prev, [match.id]: { ...(prev[match.id] || {}), homeTeamName: e.target.value } }))}
-                        placeholder="Home team"
+                        value={draft?.homeTeamName ?? match.homeTeamName ?? ''}
+                        onChange={e => editDraft(match.id, { homeTeamName: e.target.value })}
+                        placeholder={teamName(match.homeTeam.id) ?? 'Home team'}
                         className="w-full max-w-[220px] bg-[#0A0A0B] border border-white/20 px-3 py-2 text-right text-sm font-black tracking-tighter text-white focus:outline-none focus:border-yellow-500"
                       />
                       <label className="flex items-center gap-2 text-[10px] font-mono uppercase tracking-widest text-white/50">
                         <input
                           type="checkbox"
-                          checked={Boolean(editForms[match.id]?.homeTeamTbd ?? match.homeTeamTbd)}
-                          onChange={e => setEditForms(prev => ({ ...prev, [match.id]: { ...(prev[match.id] || {}), homeTeamTbd: e.target.checked } }))}
+                          checked={Boolean(draft?.homeTeamTbd ?? match.homeTeamTbd)}
+                          onChange={e => editDraft(match.id, { homeTeamTbd: e.target.checked })}
                           className="accent-yellow-500"
                         />
                         Show TBD
@@ -336,18 +386,22 @@ export default function MatchesTab() {
                       type="number"
                       min="0"
                       className="w-12 h-12 sm:w-14 sm:h-14 bg-[#0A0A0B] border border-white/20 text-center font-black text-2xl text-yellow-500 focus:outline-none focus:border-yellow-500 transition-colors"
-                      value={match.homeScore ?? ''}
+                      value={scoreDrafts[`${match.id}:homeScore`] ?? match.homeScore ?? ''}
                       placeholder="–"
-                      onChange={e => handleScoreChange(match.id, 'homeScore', e.target.value)}
+                      onChange={e => setScoreDrafts(prev => ({ ...prev, [`${match.id}:homeScore`]: e.target.value }))}
+                      onBlur={() => commitScore(match, 'homeScore')}
+                      onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }}
                     />
                     <span className="opacity-30 text-sm">:</span>
                     <input
                       type="number"
                       min="0"
                       className="w-12 h-12 sm:w-14 sm:h-14 bg-[#0A0A0B] border border-white/20 text-center font-black text-2xl text-white focus:outline-none focus:border-yellow-500 transition-colors"
-                      value={match.awayScore ?? ''}
+                      value={scoreDrafts[`${match.id}:awayScore`] ?? match.awayScore ?? ''}
                       placeholder="–"
-                      onChange={e => handleScoreChange(match.id, 'awayScore', e.target.value)}
+                      onChange={e => setScoreDrafts(prev => ({ ...prev, [`${match.id}:awayScore`]: e.target.value }))}
+                      onBlur={() => commitScore(match, 'awayScore')}
+                      onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }}
                     />
                     <div className="flex flex-col gap-1">
                       <button onClick={() => handleQuickScore(match.id, 'away', 1)} className="w-7 h-7 text-[10px] font-mono border border-white/20 hover:bg-white/10 text-white">+1</button>
@@ -358,16 +412,16 @@ export default function MatchesTab() {
                     <div className="flex flex-col items-start gap-2">
                       <input
                         type="text"
-                        value={editForms[match.id]?.awayTeamName ?? match.awayTeamName ?? match.awayTeam.name}
-                        onChange={e => setEditForms(prev => ({ ...prev, [match.id]: { ...(prev[match.id] || {}), awayTeamName: e.target.value } }))}
-                        placeholder="Away team"
+                        value={draft?.awayTeamName ?? match.awayTeamName ?? ''}
+                        onChange={e => editDraft(match.id, { awayTeamName: e.target.value })}
+                        placeholder={teamName(match.awayTeam.id) ?? 'Away team'}
                         className="w-full max-w-[220px] bg-[#0A0A0B] border border-white/20 px-3 py-2 text-left text-sm font-black tracking-tighter text-white focus:outline-none focus:border-yellow-500"
                       />
                       <label className="flex items-center gap-2 text-[10px] font-mono uppercase tracking-widest text-white/50">
                         <input
                           type="checkbox"
-                          checked={Boolean(editForms[match.id]?.awayTeamTbd ?? match.awayTeamTbd)}
-                          onChange={e => setEditForms(prev => ({ ...prev, [match.id]: { ...(prev[match.id] || {}), awayTeamTbd: e.target.checked } }))}
+                          checked={Boolean(draft?.awayTeamTbd ?? match.awayTeamTbd)}
+                          onChange={e => editDraft(match.id, { awayTeamTbd: e.target.checked })}
                           className="accent-yellow-500"
                         />
                         Show TBD
@@ -375,6 +429,17 @@ export default function MatchesTab() {
                     </div>
                   </div>
                 </div>
+                {!isExpanded && headerDirty && (
+                  <div className="flex justify-center mt-3">
+                    <button
+                      onClick={() => handleSaveMatchDetails(match)}
+                      disabled={savingId === match.id}
+                      className="text-xs font-mono bg-yellow-500 text-black px-4 py-2 hover:bg-white transition-colors h-9 disabled:opacity-50 uppercase tracking-widest font-black"
+                    >
+                      {savingId === match.id ? 'Saving...' : 'Save Details'}
+                    </button>
+                  </div>
+                )}
               </div>
 
               {/* Expanded: Events & AI Commentary */}
@@ -479,16 +544,16 @@ export default function MatchesTab() {
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
                       <input
                         type="url"
-                        value={editForms[match.id]?.streamUrl ?? ''}
-                        onChange={e => setEditForms(prev => ({ ...prev, [match.id]: { ...(prev[match.id] || {}), streamUrl: e.target.value } }))}
-                        placeholder="https://youtube.com/embed/..."
+                        value={draft?.streamUrl ?? match.streamUrl ?? ''}
+                        onChange={e => editDraft(match.id, { streamUrl: e.target.value })}
+                        placeholder="https://www.youtube.com/embed/..."
                         className="w-full bg-white/5 border border-white/20 px-3 py-2 text-white text-xs focus:outline-none focus:border-yellow-500 font-mono h-9"
                       />
                       <input
                         type="url"
-                        value={editForms[match.id]?.highlightsUrl ?? ''}
-                        onChange={e => setEditForms(prev => ({ ...prev, [match.id]: { ...(prev[match.id] || {}), highlightsUrl: e.target.value } }))}
-                        placeholder="https://youtube.com/watch?v=..."
+                        value={draft?.highlightsUrl ?? match.highlightsUrl ?? ''}
+                        onChange={e => editDraft(match.id, { highlightsUrl: e.target.value })}
+                        placeholder="https://www.youtube.com/embed/..."
                         className="w-full bg-white/5 border border-white/20 px-3 py-2 text-white text-xs focus:outline-none focus:border-yellow-500 font-mono h-9"
                       />
                     </div>
@@ -502,16 +567,16 @@ export default function MatchesTab() {
                             type="number"
                             min="0"
                             max="100"
-                            value={editForms[match.id]?.stats?.possession?.[0] ?? ''}
-                            onChange={e => setEditForms(prev => ({ ...prev, [match.id]: { ...(prev[match.id] || {}), stats: { ...(prev[match.id]?.stats || {}), possession: [e.target.value === '' ? '' : Number(e.target.value), prev[match.id]?.stats?.possession?.[1] ?? ''] } } }))}
+                            value={statPair(match, 'possession')[0]}
+                            onChange={e => editStat(match, 'possession', 0, e.target.value)}
                             className="w-full bg-white/5 border border-white/20 px-3 py-2 text-white text-xs focus:outline-none focus:border-yellow-500 font-mono h-9"
                           />
                           <input
                             type="number"
                             min="0"
                             max="100"
-                            value={editForms[match.id]?.stats?.possession?.[1] ?? ''}
-                            onChange={e => setEditForms(prev => ({ ...prev, [match.id]: { ...(prev[match.id] || {}), stats: { ...(prev[match.id]?.stats || {}), possession: [prev[match.id]?.stats?.possession?.[0] ?? '', e.target.value === '' ? '' : Number(e.target.value)] } } }))}
+                            value={statPair(match, 'possession')[1]}
+                            onChange={e => editStat(match, 'possession', 1, e.target.value)}
                             className="w-full bg-white/5 border border-white/20 px-3 py-2 text-white text-xs focus:outline-none focus:border-yellow-500 font-mono h-9"
                           />
                         </div>
@@ -523,15 +588,15 @@ export default function MatchesTab() {
                           <input
                             type="number"
                             min="0"
-                            value={editForms[match.id]?.stats?.shots?.[0] ?? ''}
-                            onChange={e => setEditForms(prev => ({ ...prev, [match.id]: { ...(prev[match.id] || {}), stats: { ...(prev[match.id]?.stats || {}), shots: [e.target.value === '' ? '' : Number(e.target.value), prev[match.id]?.stats?.shots?.[1] ?? ''] } } }))}
+                            value={statPair(match, 'shots')[0]}
+                            onChange={e => editStat(match, 'shots', 0, e.target.value)}
                             className="w-full bg-white/5 border border-white/20 px-3 py-2 text-white text-xs focus:outline-none focus:border-yellow-500 font-mono h-9"
                           />
                           <input
                             type="number"
                             min="0"
-                            value={editForms[match.id]?.stats?.shots?.[1] ?? ''}
-                            onChange={e => setEditForms(prev => ({ ...prev, [match.id]: { ...(prev[match.id] || {}), stats: { ...(prev[match.id]?.stats || {}), shots: [prev[match.id]?.stats?.shots?.[0] ?? '', e.target.value === '' ? '' : Number(e.target.value)] } } }))}
+                            value={statPair(match, 'shots')[1]}
+                            onChange={e => editStat(match, 'shots', 1, e.target.value)}
                             className="w-full bg-white/5 border border-white/20 px-3 py-2 text-white text-xs focus:outline-none focus:border-yellow-500 font-mono h-9"
                           />
                         </div>
@@ -543,15 +608,15 @@ export default function MatchesTab() {
                           <input
                             type="number"
                             min="0"
-                            value={editForms[match.id]?.stats?.fouls?.[0] ?? ''}
-                            onChange={e => setEditForms(prev => ({ ...prev, [match.id]: { ...(prev[match.id] || {}), stats: { ...(prev[match.id]?.stats || {}), fouls: [e.target.value === '' ? '' : Number(e.target.value), prev[match.id]?.stats?.fouls?.[1] ?? ''] } } }))}
+                            value={statPair(match, 'fouls')[0]}
+                            onChange={e => editStat(match, 'fouls', 0, e.target.value)}
                             className="w-full bg-white/5 border border-white/20 px-3 py-2 text-white text-xs focus:outline-none focus:border-yellow-500 font-mono h-9"
                           />
                           <input
                             type="number"
                             min="0"
-                            value={editForms[match.id]?.stats?.fouls?.[1] ?? ''}
-                            onChange={e => setEditForms(prev => ({ ...prev, [match.id]: { ...(prev[match.id] || {}), stats: { ...(prev[match.id]?.stats || {}), fouls: [prev[match.id]?.stats?.fouls?.[0] ?? '', e.target.value === '' ? '' : Number(e.target.value)] } } }))}
+                            value={statPair(match, 'fouls')[1]}
+                            onChange={e => editStat(match, 'fouls', 1, e.target.value)}
                             className="w-full bg-white/5 border border-white/20 px-3 py-2 text-white text-xs focus:outline-none focus:border-yellow-500 font-mono h-9"
                           />
                         </div>
@@ -560,14 +625,14 @@ export default function MatchesTab() {
 
                     <div className="flex gap-2 mt-3">
                       <button
-                        onClick={() => handleSaveMatchDetails(match.id)}
+                        onClick={() => handleSaveMatchDetails(match)}
                         disabled={savingId === match.id}
                         className="text-xs font-mono bg-yellow-500 text-black px-4 py-2 hover:bg-white transition-colors h-9 disabled:opacity-50 uppercase tracking-widest font-black"
                       >
                         {savingId === match.id ? 'Saving...' : 'Save Details'}
                       </button>
                       <button
-                        onClick={() => setEditForms(prev => ({ ...prev, [match.id]: { streamUrl: match.streamUrl || '', highlightsUrl: match.highlightsUrl || '', stats: { possession: match.stats?.possession ? [match.stats.possession[0], match.stats.possession[1]] : ['', ''], shots: match.stats?.shots ? [match.stats.shots[0], match.stats.shots[1]] : ['', ''], fouls: match.stats?.fouls ? [match.stats.fouls[0], match.stats.fouls[1]] : ['', ''] }, homeTeamName: match.homeTeamName ?? match.homeTeam.name, awayTeamName: match.awayTeamName ?? match.awayTeam.name, homeTeamTbd: Boolean(match.homeTeamTbd), awayTeamTbd: Boolean(match.awayTeamTbd) } }))}
+                        onClick={() => discardDraft(match.id)}
                         className="text-xs font-mono bg-white/5 text-white px-4 py-2 hover:bg-white/10 transition-colors h-9 uppercase tracking-widest"
                       >
                         Reset

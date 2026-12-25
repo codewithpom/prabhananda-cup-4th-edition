@@ -7,6 +7,7 @@ import {
   set,
 } from 'firebase/database';
 import { db } from '../firebase';
+import { stripUndefined } from '../utils/payload';
 
 export interface RawFirebaseData {
   tournament?: {
@@ -37,13 +38,13 @@ export async function updateMatch(
   updates: Record<string, unknown>,
 ): Promise<void> {
   if (!db) throw new Error('Firebase not configured');
-  await update(ref(db, `matches/${matchId}`), updates);
+  await update(ref(db, `matches/${matchId}`), stripUndefined(updates));
 }
 
 export async function addMatch(match: Record<string, unknown>): Promise<string> {
   if (!db) throw new Error('Firebase not configured');
   const matchesRef = ref(db, 'matches');
-  const newRef = await push(matchesRef, match);
+  const newRef = await push(matchesRef, stripUndefined(match));
   return newRef.key!;
 }
 
@@ -58,7 +59,7 @@ export async function addEvent(
 ): Promise<string> {
   if (!db) throw new Error('Firebase not configured');
   const eventsRef = ref(db, `matches/${matchId}/events`);
-  const newRef = await push(eventsRef, event);
+  const newRef = await push(eventsRef, stripUndefined(event));
   return newRef.key!;
 }
 
@@ -66,7 +67,7 @@ export async function upsertTeam(
   team: Record<string, unknown> & { id: string },
 ): Promise<void> {
   if (!db) throw new Error('Firebase not configured');
-  await set(ref(db, `teams/${team.id}`), team);
+  await set(ref(db, `teams/${team.id}`), stripUndefined(team));
 }
 
 export async function deleteTeam(teamId: string): Promise<void> {
@@ -78,7 +79,7 @@ export async function upsertSponsor(
   sponsor: Record<string, unknown> & { id: string },
 ): Promise<void> {
   if (!db) throw new Error('Firebase not configured');
-  await set(ref(db, `sponsors/${sponsor.id}`), sponsor);
+  await set(ref(db, `sponsors/${sponsor.id}`), stripUndefined(sponsor));
 }
 
 export async function deleteSponsor(sponsorId: string): Promise<void> {
@@ -90,26 +91,26 @@ export async function updateTournamentMeta(
   meta: Partial<Record<string, unknown>>,
 ): Promise<void> {
   if (!db) throw new Error('Firebase not configured');
-  await update(ref(db, 'tournament/meta'), meta);
+  await update(ref(db, 'tournament/meta'), stripUndefined(meta));
 }
 
 export async function updateHeroContent(
   hero: Partial<Record<string, unknown>>,
 ): Promise<void> {
   if (!db) throw new Error('Firebase not configured');
-  await update(ref(db, 'tournament/hero'), hero);
+  await update(ref(db, 'tournament/hero'), stripUndefined(hero));
 }
 
 export async function updateVenueInfo(
   venue: Partial<Record<string, unknown>>,
 ): Promise<void> {
   if (!db) throw new Error('Firebase not configured');
-  await update(ref(db, 'tournament/venue'), venue);
+  await update(ref(db, 'tournament/venue'), stripUndefined(venue));
 }
 
 export async function updateSocialLinks(
   socialLinks: Partial<Record<string, unknown>>,
 ): Promise<void> {
   if (!db) throw new Error('Firebase not configured');
-  await update(ref(db, 'tournament/socialLinks'), socialLinks);
+  await update(ref(db, 'tournament/socialLinks'), stripUndefined(socialLinks));
 }

@@ -20,6 +20,7 @@ export interface PlayEvent {
   type: 'Goal' | 'Yellow Card' | 'Red Card' | 'Substitution' | 'Commentary';
   description: string;
   teamId?: string;
+  playerId?: string;
 }
 
 export interface Match {

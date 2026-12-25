@@ -8,7 +8,6 @@ import {
   PlayEvent,
   Player,
 } from '../types';
-import { RawFirebaseData } from '../services/db';
 
 export function transformTeams(raw: Record<string, unknown> | undefined): Team[] {
   if (!raw) return [];
@@ -48,6 +47,18 @@ function resolveTeamDisplayName(
   return trimmedOverride || teamName || 'Unknown';
 }
 
+// "45+2'" -> [45, 2]; times without a leading number sort last.
+function eventMinute(time: string): [number, number] {
+  const found = /^\s*(\d+)(?:\D*\+\s*(\d+))?/.exec(time);
+  return found ? [Number(found[1]), Number(found[2] ?? 0)] : [Number.MAX_SAFE_INTEGER, 0];
+}
+
+function compareEvents(a: PlayEvent, b: PlayEvent): number {
+  const [aMin, aExtra] = eventMinute(a.time);
+  const [bMin, bExtra] = eventMinute(b.time);
+  return aMin - bMin || aExtra - bExtra;
+}
+
 export function transformMatches(
   rawMatches: Record<string, unknown> | undefined,
   teamsMap: Record<string, Team>,
@@ -62,12 +73,14 @@ export function transformMatches(
     const homeTeamConfig = teamsMap[homeTeamId];
     const awayTeamConfig = teamsMap[awayTeamId];
     const homeTeam: Team = {
+      ...(homeTeamConfig?.roster && { roster: homeTeamConfig.roster }),
       id: homeTeamId,
       name: resolveTeamDisplayName(homeTeamConfig?.name, m.homeTeamName as string | null | undefined, m.homeTeamTbd as boolean | undefined),
       logo: homeTeamConfig?.logo ?? '',
       group: homeTeamConfig?.group ?? '',
     };
     const awayTeam: Team = {
+      ...(awayTeamConfig?.roster && { roster: awayTeamConfig.roster }),
       id: awayTeamId,
       name: resolveTeamDisplayName(awayTeamConfig?.name, m.awayTeamName as string | null | undefined, m.awayTeamTbd as boolean | undefined),
       logo: awayTeamConfig?.logo ?? '',
@@ -85,8 +98,9 @@ export function transformMatches(
             type: (ev.type as PlayEvent['type']) ?? 'Commentary',
             description: (ev.description as string) ?? '',
             teamId: ev.teamId as string | undefined,
+            ...(ev.playerId !== undefined && { playerId: ev.playerId as string }),
           };
-        })
+        }).sort(compareEvents)
       : undefined;
 
     const rawStats = m.stats as Record<string, unknown> | undefined;
@@ -104,6 +118,10 @@ export function transformMatches(
       awayTeam,
       homeScore: m.homeScore !== undefined ? (m.homeScore as number | null) : null,
       awayScore: m.awayScore !== undefined ? (m.awayScore as number | null) : null,
+      ...(m.homeTeamName !== undefined && { homeTeamName: m.homeTeamName as string | null }),
+      ...(m.awayTeamName !== undefined && { awayTeamName: m.awayTeamName as string | null }),
+      ...(m.homeTeamTbd !== undefined && { homeTeamTbd: m.homeTeamTbd as boolean }),
+      ...(m.awayTeamTbd !== undefined && { awayTeamTbd: m.awayTeamTbd as boolean }),
       status: (m.status as Match['status']) ?? 'UPCOMING',
       date: (m.date as string) ?? '',
       time: (m.time as string) ?? '',
@@ -115,9 +133,11 @@ export function transformMatches(
     };
   });
 
-  // Sort by date descending (most recent first)
+  // Stored as YYYY-MM-DD and HH:MM, so string order is chronological.
   return matches.sort(
-    (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
+    (a, b) =>
+      a.date.localeCompare(b.date) ||
+      a.time.localeCompare(b.time, undefined, { numeric: true }),
   );
 }
 
@@ -140,12 +160,12 @@ const DEFAULT_TOURNAMENT_META: TournamentMeta = {
   edition: '4th Edition',
   year: 2026,
   tagline: 'Under-16 State Championship',
-  matchDay: 'MATCH DAY 04 • LIVE NOW',
+  matchDay: '',
   startDate: '2026-05-20',
   endDate: '2026-05-28',
-  officialPartner: 'KOLKATA ATHLETICS MEDIA',
-  referee: 'P. K. Bandyopadhyay',
-  audioLanguage: 'Hindi / Bengali / English',
+  officialPartner: '',
+  referee: '',
+  audioLanguage: '',
 };
 
 export function transformTournamentMeta(
@@ -206,25 +226,4 @@ export function transformVenueInfo(
     mapEmbedUrl: (raw.mapEmbedUrl as string) ?? DEFAULT_VENUE_INFO.mapEmbedUrl,
     stadiumLabel: (raw.stadiumLabel as string) ?? DEFAULT_VENUE_INFO.stadiumLabel,
   };
-}
-
-export function transformAll(data: RawFirebaseData): {
-  teams: Team[];
-  matches: Match[];
-  sponsors: Sponsor[];
-  meta: TournamentMeta;
-  hero: HeroContent;
-  venue: VenueInfo;
-} {
-  const teams = transformTeams(data.teams as Record<string, unknown> | undefined);
-  const teamsMap: Record<string, Team> = Object.fromEntries(teams.map((t) => [t.id, t]));
-  const matches = transformMatches(
-    data.matches as Record<string, unknown> | undefined,
-    teamsMap,
-  );
-  const sponsors = transformSponsors(data.sponsors as Record<string, unknown> | undefined);
-  const meta = transformTournamentMeta(data.tournament?.meta);
-  const hero = transformHeroContent(data.tournament?.hero);
-  const venue = transformVenueInfo(data.tournament?.venue);
-  return { teams, matches, sponsors, meta, hero, venue };
 }
