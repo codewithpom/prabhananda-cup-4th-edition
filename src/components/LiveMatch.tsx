@@ -21,7 +21,7 @@ function Side({ team }: { team: Team }) {
   return (
     <div className="flex min-w-0 flex-col items-center gap-2 text-center">
       <TeamCrest name={team.name} logo={team.logo} size="lg" />
-      <p className="w-full font-display text-sm font-semibold [overflow-wrap:anywhere] sm:text-lg">{team.name}</p>
+      <p className="w-full font-display text-xs font-semibold min-[360px]:text-sm [overflow-wrap:anywhere] sm:text-lg">{team.name}</p>
     </div>
   );
 }
@@ -72,12 +72,12 @@ export default function LiveMatch() {
           )}
 
           <div className="min-w-0 rounded-lg border border-line bg-raised p-4 sm:p-6">
-            <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3">
+            <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1 min-[360px]:gap-3">
               <Side team={homeTeam} />
               {match.status === 'UPCOMING' ? (
                 <span className="text-sm text-muted">vs</span>
               ) : (
-                <p className="whitespace-nowrap font-mono text-2xl font-bold tabular-nums sm:text-4xl">
+                <p className="whitespace-nowrap font-mono text-xl min-[360px]:text-2xl font-bold tabular-nums sm:text-4xl">
                   {match.homeScore ?? '–'} : {match.awayScore ?? '–'}
                 </p>
               )}

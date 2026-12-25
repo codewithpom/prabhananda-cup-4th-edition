@@ -81,8 +81,8 @@ export default function AdminPanel({ onClose }: { onClose: () => void }) {
               <p className="break-all text-xs text-muted">{adminUser.email}</p>
             </div>
             <div className="flex flex-wrap gap-2">
-              <Button variant="secondary" aria-pressed={useDummyData} onClick={() => setUseDummyData(!useDummyData)}>
-                Sample data: {useDummyData ? 'on' : 'off'}
+              <Button variant="secondary" aria-pressed={useDummyData || !isFirebaseConfigured} disabled={!isFirebaseConfigured} onClick={() => setUseDummyData(!useDummyData)}>
+                Sample data: {useDummyData || !isFirebaseConfigured ? 'on' : 'off'}
               </Button>
               <Button variant="secondary" aria-label="Sign out" onClick={handleSignOut}>
                 <LogOut aria-hidden="true" size={16} />
