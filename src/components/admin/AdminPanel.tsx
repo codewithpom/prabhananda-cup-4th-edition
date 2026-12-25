@@ -96,7 +96,7 @@ export default function AdminPanel({ onClose }: { onClose: () => void }) {
           <p className="px-safe border-b border-accent py-2 text-sm font-semibold text-accent">Viewing sample data, saving is off</p>
         )}
 
-        <div role="tablist" aria-label="Admin sections" className="px-safe flex flex-wrap gap-1 border-b border-line py-2">
+        <div role="tablist" aria-label="Admin sections" data-hscroll className="px-safe flex gap-1 overflow-x-auto sm:flex-wrap border-b border-line py-2">
           {TABS.map(tab => (
             <button
               key={tab.id}
@@ -106,7 +106,7 @@ export default function AdminPanel({ onClose }: { onClose: () => void }) {
               aria-selected={activeTab === tab.id}
               aria-controls="admin-tabpanel"
               onClick={() => setActiveTab(tab.id)}
-              className={`min-h-11 min-w-11 cursor-pointer rounded-md border px-3 text-sm font-semibold ${
+              className={`min-h-11 min-w-11 shrink-0 cursor-pointer rounded-md border px-3 text-sm font-semibold ${
                 activeTab === tab.id ? 'border-accent text-accent' : 'border-transparent text-muted hover:text-text'
               }`}
             >

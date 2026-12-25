@@ -15,7 +15,7 @@ export default function MatchHighlights() {
 
   return (
     <section id="highlights" className="border-t border-line py-12 sm:py-20">
-      <div className="mx-auto w-full max-w-7xl px-4 sm:px-8">
+      <div className="mx-auto w-full max-w-7xl page-x">
         <SectionHeading title="Match highlights" />
         {matches.length === 0 && <p className="text-sm text-muted">No highlights or match summaries have been published yet.</p>}
 

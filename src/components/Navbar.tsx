@@ -35,7 +35,7 @@ export default function Navbar() {
 
   return (
     <nav aria-label="Main" className="fixed inset-x-0 top-0 z-50 border-b border-line bg-surface/95 pt-safe backdrop-blur-md">
-      <div className="mx-auto flex min-h-16 max-w-7xl items-center justify-between gap-3 px-safe py-2 lg:px-8">
+      <div className="mx-auto flex min-h-16 max-w-7xl items-center justify-between gap-3 page-x py-2">
         <div className="min-w-0">
           <p className="break-words font-display text-base font-semibold text-text sm:text-xl">{tournamentMeta.name}</p>
           <p className="break-words text-xs text-muted">Ramakrishna Mission Vidyalaya, Narendrapur</p>

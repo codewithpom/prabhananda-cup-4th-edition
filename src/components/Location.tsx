@@ -6,7 +6,7 @@ export default function Location() {
 
   return (
     <section id="location" className="scroll-mt-20 border-t border-line bg-surface py-12 sm:py-20">
-      <div className="mx-auto w-full max-w-7xl px-safe lg:px-8">
+      <div className="mx-auto w-full max-w-7xl page-x">
         <SectionHeading title="Venue" />
         <div className="mb-4 break-words">
           <p className="font-display text-lg font-semibold text-text">{venueInfo.name || 'Venue to be announced'}</p>

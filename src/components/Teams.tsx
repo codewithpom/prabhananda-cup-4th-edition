@@ -16,7 +16,7 @@ export default function Teams() {
 
   return (
     <section id="teams" className="scroll-mt-20 border-t border-line bg-surface py-12 sm:py-20">
-      <div className="mx-auto w-full max-w-7xl px-safe lg:px-8">
+      <div className="mx-auto w-full max-w-7xl page-x">
         <SectionHeading title="Teams" description={teams.length ? 'Choose a team to see its roster.' : undefined} />
 
         {teams.length === 0 && (

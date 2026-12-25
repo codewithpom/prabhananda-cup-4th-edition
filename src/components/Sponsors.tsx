@@ -6,9 +6,9 @@ import SectionHeading from './ui/SectionHeading';
 function SponsorLogo({ name, url }: { name: string; url: string }) {
   const [failed, setFailed] = useState(''); // the URL that failed, so a new logo gets retried
   return (
-    <div className="flex h-28 items-center justify-center">
+    <div className="flex h-20 items-center sm:h-28 justify-center">
       {url && url !== failed ? (
-        <img src={url} alt={name} className="max-h-full max-w-full object-contain" referrerPolicy="no-referrer" onError={() => setFailed(url)} />
+        <img src={url} alt={name} loading="lazy" className="max-h-full max-w-full object-contain" referrerPolicy="no-referrer" onError={() => setFailed(url)} />
       ) : (
         <span className="text-sm text-muted">No logo available</span>
       )}
@@ -21,7 +21,7 @@ export default function Sponsors() {
 
   return (
     <section id="sponsors" className="scroll-mt-20 border-t border-line bg-surface py-12 sm:py-20">
-      <div className="mx-auto w-full max-w-7xl px-safe lg:px-8">
+      <div className="mx-auto w-full max-w-7xl page-x">
         <SectionHeading title="Sponsors" />
 
         {sponsors.length === 0 ? (

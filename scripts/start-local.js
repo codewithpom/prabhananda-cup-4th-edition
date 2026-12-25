@@ -6,7 +6,9 @@ const npmCommand = isWindows ? 'npm.cmd' : 'npm';
 const firebaseCommand = isWindows ? 'npx.cmd' : 'npx';
 
 function start(command, args, name) {
-  const proc = spawn(command, args, { stdio: 'inherit', shell: false });
+  // On Windows, npm/npx are .cmd shims; Node (>= 18.20.2 / 20.12.2 / 21.7.3) refuses to
+  // spawn .cmd files without a shell (EINVAL), so use the shell there only.
+  const proc = spawn(command, args, { stdio: 'inherit', shell: isWindows });
   proc.on('exit', (code, signal) => {
     console.log(`${name} exited with code=${code} signal=${signal}`);
   });

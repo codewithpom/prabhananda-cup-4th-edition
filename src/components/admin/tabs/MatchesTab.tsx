@@ -9,6 +9,7 @@ import Field from '../../ui/Field';
 import SectionHeading from '../../ui/SectionHeading';
 import StatusBadge from '../../ui/StatusBadge';
 import { CARD, ErrorBanner, useSaver } from '../shared';
+import { formatDate } from '../../Fixtures';
 
 const EMPTY_EVENT: Omit<PlayEvent, 'id'> = {
   time: '',
@@ -347,7 +348,7 @@ export default function MatchesTab() {
             <div key={match.id} className={`${CARD} space-y-4`}>
               <div className="flex flex-wrap items-center gap-2">
                 <StatusBadge status={match.status} />
-                <span className="font-mono text-sm tabular-nums text-muted">{match.date}</span>
+                <span className="font-mono text-sm tabular-nums text-muted">{formatDate(match.date)}</span>
               </div>
 
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">

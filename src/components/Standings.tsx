@@ -15,7 +15,7 @@ const COLUMNS = [
   ['Pts', 'Points', 'points', false],
 ] as const;
 
-const cell = (hidden: boolean) => `px-1 py-3 text-center sm:px-3 ${hidden ? 'hidden sm:table-cell' : ''}`;
+const cell = (hidden: boolean) => `px-1 py-3 text-center sm:px-3 xl:px-1.5 ${hidden ? 'hidden sm:table-cell' : ''}`;
 
 // `key` is listed because the project has no React type package to supply it.
 function GroupTable({ group, rows }: GroupStanding & { key?: string }) {
@@ -67,7 +67,7 @@ export default function Standings() {
 
   return (
     <section id="standings" className="border-t border-line py-12 sm:py-20">
-      <div className="mx-auto w-full max-w-5xl px-4 sm:px-8">
+      <div className="mx-auto w-full max-w-7xl page-x">
         <SectionHeading title="Standings" />
         {groups.length === 0 ? (
           <p className="text-sm text-muted">No teams have been published yet.</p>
@@ -76,7 +76,7 @@ export default function Standings() {
             {!hasResults && (
               <p className="mb-4 text-sm text-muted">No group results yet. The table fills in as matches finish.</p>
             )}
-            <div className="grid gap-4 lg:grid-cols-2">
+            <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
               {groups.map(g => <GroupTable key={g.group} group={g.group} rows={g.rows} />)}
             </div>
           </>
@@ -86,7 +86,7 @@ export default function Standings() {
         {scorers.length === 0 ? (
           <p className="text-sm text-muted">No goalscorers have been recorded yet.</p>
         ) : (
-          <ol className="divide-y divide-line rounded-lg border border-line bg-raised px-4">
+          <ol className="max-w-3xl divide-y divide-line rounded-lg border border-line bg-raised px-4">
             {scorers.map(s => (
               <li key={`${s.teamId}/${s.playerId}`} className="flex items-center justify-between gap-4 py-3">
                 <span className="min-w-0 break-words">

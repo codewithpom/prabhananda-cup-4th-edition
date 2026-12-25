@@ -3,6 +3,7 @@ import { Play, Share2, Sparkles, Tv } from 'lucide-react';
 import { useAppContext } from '../AppContext';
 import { generateMatchCommentary } from '../services/gemini';
 import type { Match, PlayEvent, Team } from '../types';
+import { formatDate } from './Fixtures';
 import Button from './ui/Button';
 import Dialog from './ui/Dialog';
 import StatusBadge from './ui/StatusBadge';
@@ -109,7 +110,7 @@ function MatchView({ match, onClose }: { key?: string; match: Match; onClose: ()
     { label: 'Fouls conceded', pair: fouls, unit: '' },
   ].flatMap(({ label, pair, unit }) => (pair ? [{ label, pair, unit }] : []));
   const details = [
-    { label: 'Date', value: match.date },
+    { label: 'Date', value: match.date ? formatDate(match.date) : '' },
     { label: 'Kick-off', value: match.time ? `${match.time} IST` : '' },
     { label: 'Venue', value: venueInfo.name },
   ].filter(d => d.value);

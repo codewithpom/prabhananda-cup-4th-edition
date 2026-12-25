@@ -57,7 +57,7 @@ export default function Fixtures() {
 
   return (
     <section id="fixtures" className="border-t border-line py-12 sm:py-20">
-      <div className="mx-auto w-full max-w-5xl px-4 sm:px-8">
+      <div className="mx-auto w-full max-w-7xl page-x">
         <SectionHeading title="Fixtures and results" />
         {groups.length === 0 && <p className="text-sm text-muted">No fixtures have been published yet.</p>}
         <div className="space-y-8">

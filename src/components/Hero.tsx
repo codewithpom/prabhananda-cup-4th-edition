@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Play } from 'lucide-react';
-import BackgroundImage from '../assets/images/action_shot_1779535595929.png';
+import BackgroundImage from '../assets/images/action_shot_1779535595929.webp';
 import { useAppContext } from '../AppContext';
 
 const UNITS = ['days', 'hours', 'minutes', 'seconds'] as const;
@@ -39,6 +39,9 @@ export default function Hero() {
         <img
           src={bgSrc}
           alt=""
+          width={1408}
+          height={768}
+          fetchPriority="high"
           className="size-full object-cover opacity-50"
           onError={e => {
             if (e.currentTarget.getAttribute('src') !== BackgroundImage) e.currentTarget.src = BackgroundImage;

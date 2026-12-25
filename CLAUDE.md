@@ -10,53 +10,79 @@ This file documents the internal architecture of the Prabhananda Cup 4th Edition
 prabhananda-cup-4th-edition/
 ├── index.html                    # Vite HTML entry point
 ├── vite.config.ts                # Vite config: React plugin, Tailwind plugin, path alias (@)
-├── tsconfig.json                 # TypeScript config (strict, bundler module resolution)
-├── package.json                  # Scripts: dev, build, lint (tsc --noEmit), seed
+├── tsconfig.json                 # TypeScript config (bundler module resolution; no "strict" flag)
+├── package.json                  # Scripts: dev, build, lint (tsc --noEmit), seed, test (Playwright)
 ├── vercel.json                   # SPA rewrite rule + security headers
 ├── metadata.json                 # App metadata for AI Studio integration
+├── firebase.json                 # Firebase CLI config: database rules file, email/password auth (emulators)
+├── database.rules.json           # Realtime Database security rules (public read, auth required to write)
+├── .firebaserc                   # Firebase CLI project alias
+├── .env.example                  # Template for .env.local (VITE_* variables)
+├── playwright.config.ts          # Playwright config: tests/ on Chromium, starts `npm run dev` on :3000
+├── DESIGN.md                     # Design notes for the UI
+├── .github/workflows/deploy.yml  # CI: npm ci, lint, build, then Vercel preview / production deploy
+├── scripts/start-local.js        # `npm run start:local`: Firebase emulators + Vite dev server
+├── tests/                        # Playwright specs (see "Tests and Harness" section)
 │
 └── src/
     ├── main.tsx                  # React root: mounts <App /> into #root
-    ├── App.tsx                   # Root component: AppProvider wraps AppContent;
-    │                             #   controls showAdmin state; renders all sections
-    ├── AppContext.tsx             # React context: provides teams, fixtures, sponsors,
-    │                             #   updateMatch, selectedMatchId to the whole tree
+    ├── App.tsx                   # Root component: wraps AppContent in ErrorBoundary, MotionConfig
+    │                             #   and AppProvider; controls showAdmin state; renders all sections
+    ├── AppContext.tsx             # React context: owns all client state (teams, fixtures, sponsors,
+    │                             #   tournamentMeta, heroContent, venueInfo, socialLinks, selectedMatchId,
+    │                             #   adminUser) and the admin write actions; selectedMatchId lives in the
+    │                             #   URL hash (#/match/<id>)
     ├── types.ts                  # Shared TypeScript interfaces (see Firebase Schema section)
-    ├── data.ts                   # Static seed data: TEAMS, FIXTURES, SPONSORS arrays
-    ├── index.css                 # Global CSS: Tailwind v4 @import, custom font faces
+    ├── data.ts                   # Static sample data: TEAMS, FIXTURES, SPONSORS, SOCIAL_LINKS arrays
+    ├── index.css                 # Global CSS: Google Fonts @import (Inter, Space Grotesk), Tailwind v4 @import
     ├── vite-env.d.ts             # Vite env type declarations (ImportMeta.env)
     │
-    ├── firebase.ts               # Firebase app init; exports db (Realtime DB) and auth
+    ├── firebase.ts               # Firebase app init; exports isFirebaseConfigured, app, db (Realtime DB),
+    │                             #   auth; optional emulator connection via VITE_USE_FIREBASE_EMULATOR
     │
     ├── services/
     │   ├── db.ts                 # All Firebase RTDB read/write helpers:
     │   │                         #   subscribeToTournamentData, updateMatch, addMatch,
-    │   │                         #   deleteMatch, addEvent, upsertTeam, deleteTeam,
-    │   │                         #   upsertSponsor, deleteSponsor, updateTournamentMeta,
-    │   │                         #   updateHeroContent, updateVenueInfo
-    │   └── auth.ts               # Firebase Auth helpers: signIn, signOut, onAuthChange
+    │   │                         #   deleteMatch, addEvent, updateEvent, deleteEvent,
+    │   │                         #   upsertTeam, deleteTeam, upsertSponsor, deleteSponsor,
+    │   │                         #   updateTournamentMeta, updateHeroContent, updateVenueInfo,
+    │   │                         #   updateSocialLinks
+    │   ├── auth.ts               # Firebase Auth helpers: signIn, signOut, onAuthChange
+    │   └── gemini.ts             # generateMatchCommentary: client-side Gemini call (@google/genai)
     │
     ├── components/
     │   ├── Navbar.tsx            # Sticky top navigation with section anchor links
     │   ├── Hero.tsx              # Full-bleed hero with tournament title and badge
-    │   ├── LiveMatch.tsx         # Live match card; polls/subscribes to LIVE match data
+    │   ├── LiveMatch.tsx         # Live match card for the match with status LIVE
     │   ├── Fixtures.tsx          # Full fixture list grouped by status
-    │   ├── MatchDetailsModal.tsx # Modal overlay with match events, stats, stream/highlights
-    │   ├── MatchHighlights.tsx   # Highlights reel for FINISHED matches with YouTube embed
+    │   ├── Standings.tsx         # Group tables and top scorers, computed from fixtures (utils/standings.ts)
+    │   ├── MatchDetailsModal.tsx # Match details dialog (events, stats, stream/highlights, AI preview);
+    │   │                         #   open state is the #/match/<id> URL hash
+    │   ├── MatchHighlights.tsx   # Highlights for FINISHED matches with YouTube embed
     │   ├── Teams.tsx             # Team grid with expandable roster cards
     │   ├── Sponsors.tsx          # Sponsor showcase grouped by tier
     │   ├── Location.tsx          # Venue info with Google Maps embed
     │   ├── Footer.tsx            # Footer with social links; gear icon triggers admin panel
-    │   ├── AdminPanel.tsx        # Admin command center: login form + match score/status editor
-    │   └── auth.ts               # (Note: duplicate path — this is components/auth.ts,
-    │                             #   distinct from services/auth.ts)
+    │   ├── ErrorBoundary.tsx     # Catches render errors around the app
+    │   ├── admin/
+    │   │   ├── AdminPanel.tsx    # Admin command center: sign-in form, then 7 tabs
+    │   │   │                     #   (Tournament, Matches, Teams, Sponsors, Hero, Venue, Social Links)
+    │   │   ├── SettingsForm.tsx  # Shared settings form used by the admin tabs
+    │   │   ├── shared.tsx        # Admin helpers: useSaver, ErrorBanner, CARD class
+    │   │   └── tabs/             # One file per admin tab: TournamentTab, MatchesTab, TeamsTab,
+    │   │                         #   SponsorsTab, HeroTab, VenueTab, SocialLinksTab
+    │   └── ui/                   # Shared UI primitives: Button, Dialog, Field, SectionHeading,
+    │                             #   StatusBadge, TeamCrest
     │
     ├── seed/
-    │   └── (seed script)         # Populated via `npm run seed` (tsx src/seed/seedFirebase.ts)
+    │   └── seedFirebase.ts       # Seed script: `npm run seed` (tsx --env-file=.env.local src/seed/seedFirebase.ts)
     │                             #   Writes data.ts content into Firebase. One-time use only.
     │
     └── utils/
-        └── (utility helpers)     # Shared utility functions (formatting, etc.)
+        ├── firebaseTransform.ts  # Converts raw RTDB snapshots (objects keyed by id) into typed arrays/objects
+        ├── payload.ts            # stripUndefined (RTDB rejects undefined) and buildStats (stat pair payloads)
+        ├── standings.ts          # computeStandings, computeTopScorers
+        └── writeGuard.ts         # assertWritable: blocks saves while sample data is on
 ```
 
 ---
@@ -69,7 +95,7 @@ The Realtime Database root contains four top-level keys:
 /
 ├── tournament/
 │   ├── meta/          # TournamentMeta: name, edition, year, tagline, matchDay,
-│   │                  #   startDate, endDate
+│   │                  #   startDate, endDate, officialPartner?, referee?, audioLanguage?
 │   ├── hero/          # HeroContent: titleLine1, titleLine2, badgeText,
 │   │                  #   subtitleText, backgroundImageUrl
 │   ├── venue/         # VenueInfo: name, address, mapEmbedUrl, stadiumLabel
@@ -77,17 +103,18 @@ The Realtime Database root contains four top-level keys:
 │
 ├── teams/
 │   └── <teamId>/      # Team: id, name, logo, group
-│       └── roster/
+│       └── roster/    # stored as an object keyed by player id (array in the app)
 │           └── <playerId>/   # Player: id, name, photo, position, bio
 │
 ├── matches/
-│   └── <matchId>/     # Match: id, homeTeam (Team object), awayTeam (Team object),
-│       │              #   homeScore, awayScore, status (UPCOMING|LIVE|FINISHED),
-│       │              #   date, time, streamUrl?, highlightsUrl?, aiCommentary?,
-│       │              #   stats?: { possession, shots, fouls }
-│       └── events/
+│   └── <matchId>/     # Match: id, homeTeamId, awayTeamId (resolved to Team objects on read,
+│       │              #   see utils/firebaseTransform.ts), homeTeamName?, homeTeamTbd?,
+│       │              #   awayTeamName?, awayTeamTbd?, homeScore, awayScore,
+│       │              #   status (UPCOMING|LIVE|FINISHED), date, time, streamUrl?,
+│       │              #   highlightsUrl?, aiCommentary?, stats?: { possession, shots, fouls }
+│       └── events/   # stored as an object keyed by event id (array in the app)
 │           └── <eventId>/    # PlayEvent: id, time, type (Goal|Yellow Card|Red Card|
-│                             #   Substitution|Commentary), description, teamId?
+│                             #   Substitution|Commentary), description, teamId?, playerId?
 │
 └── sponsors/
     └── <sponsorId>/   # Sponsor: id, name, logoUrl, tier (Title|Platinum|Gold),
@@ -101,28 +128,30 @@ All IDs under `teams/`, `matches/`, and `sponsors/` match the `id` field stored 
 ## Data Flow
 
 ```
-Admin writes (AdminPanel.tsx)
-  └─> services/db.ts helpers (e.g. updateMatch, addEvent)
-        └─> Firebase Realtime Database (RTDB)
-              └─> onValue listener in services/db.ts (subscribeToTournamentData)
-                    └─> AppContext.tsx (state update)
-                          └─> All subscribed components re-render
+Admin tabs (components/admin/tabs/*)
+  └─> AppContext.tsx action (e.g. updateMatch, addEvent); assertWritable() blocks saves in sample-data mode
+        └─> services/db.ts helper (e.g. updateMatch, addEvent)
+              └─> Firebase Realtime Database (RTDB)
+                    └─> onValue listener in services/db.ts (subscribeToTournamentData)
+                          └─> AppContext.tsx (state update via utils/firebaseTransform.ts)
+                                └─> All subscribed components re-render
 ```
 
 Key points:
-- `subscribeToTournamentData` attaches a single `onValue` listener at the database root (`/`). Every change anywhere in the tree triggers a full snapshot callback.
+- `subscribeToTournamentData` attaches a single `onValue` listener at the database root (`/`). Every change anywhere in the tree triggers a full snapshot callback. `AppContext` also attaches one error-only `onValue` on `/` to surface read errors.
 - `AppContext` owns all client-side state. Components read from context; they never call Firebase directly.
-- The admin panel calls `services/db.ts` write helpers which require an authenticated Firebase session (`auth != null` per security rules).
-- The Gemini AI commentary is generated client-side via `@google/genai` using `VITE_GEMINI_API_KEY`.
+- Sample data (`src/data.ts`) is served when Firebase is not configured or when the admin "Sample data" toggle is on (stored in localStorage as `useDummyData`). Otherwise the Firebase data is shown.
+- The admin panel calls `AppContext` actions, which call `services/db.ts` write helpers. These require an authenticated Firebase session (`auth != null` per security rules).
+- The Gemini AI commentary is generated client-side via `services/gemini.ts` (`@google/genai`) using `VITE_GEMINI_API_KEY`. It is used from the admin Matches tab and the match details dialog.
 
 ---
 
 ## How to Add a New Admin Panel Tab
 
-The `AdminPanel.tsx` component currently renders a single "Live Match Controller" section. To add a new tab (e.g., "Teams Manager"):
+The `AdminPanel.tsx` component renders a tab bar driven by the `TABS` array (currently seven tabs: Tournament, Matches, Teams, Sponsors, Hero, Venue, Social Links), each backed by a file in `components/admin/tabs/`. To add a new tab (e.g., "Teams Manager"):
 
 1. Add a `tab` state to `AdminPanel` with a union type: `'matches' | 'teams'`.
-2. Render a tab bar above the content area — one button per tab, styled consistently with the existing monospace/uppercase design language.
+2. Render a tab bar above the content area — one button per tab, styled consistently with the existing design language (`components/ui`, `DESIGN.md`).
 3. Conditionally render the new tab's content based on `tab` state.
 4. Wire the new tab's save/update actions to the appropriate `services/db.ts` helper (e.g., `upsertTeam`).
 5. Read the relevant data from `useAppContext()` — teams, sponsors, etc. are already available in context.
@@ -166,6 +195,15 @@ In `src/AppContext.tsx`, ensure the field flows from the raw Firebase snapshot t
 - **The seed script is one-time only.** `npm run seed` writes the static data from `src/data.ts` to Firebase. Re-running it will overwrite any live edits made through the admin panel. Only run it against a fresh database or a dedicated staging project.
 - **Environment variables must be prefixed `VITE_`.** Vite only exposes env vars with this prefix to the client bundle. All Firebase and Gemini credentials use this prefix. Never put secrets in `VITE_*` vars that should not be visible in the browser — Firebase keys and Gemini keys are intentionally client-exposed here.
 - **`@` alias resolves to project root.** The Vite path alias `@` maps to the repository root (`.`), not `./src`. Imports such as `@/src/types` are valid.
+
+---
+
+## Tests and Harness
+
+- **Playwright** is the test runner (`npm test`, `npm run test:debug`). `playwright.config.ts` sets `testDir: ./tests`, one worker, Chromium only, and a `webServer` that runs `npm run dev` on `http://localhost:3000` (`reuseExistingServer: false`, so port 3000 must be free).
+- Specs in `tests/`: `app.spec.ts`, `ui.spec.ts`, `admin.spec.ts`, `data.spec.ts`, `livematch-logic.spec.ts`, `match-name-overrides.spec.ts`.
+- **Harness:** `tests/harness/admin.html` + `admin.tsx` render `AdminPanel` inside `AppProvider` with a fake signed-in admin user and write actions that reject with `PERMISSION_DENIED`. It is served by the dev server only and is not part of the build.
+- CI (`.github/workflows/deploy.yml`) runs `npm run lint` and `npm run build` but does not run the Playwright suite.
 
 ---
 
@@ -233,7 +271,7 @@ git push -u origin main
 ### D. Verify End-to-End
 
 ⬜ **D1** — Visit production URL → data loads (teams, fixtures, sponsors)
-⬜ **D2** — Click gear icon in footer → admin login with Firebase Auth credentials → all 6 tabs work
+⬜ **D2** — Click gear icon in footer → admin login with Firebase Auth credentials → all 7 tabs work
 ⬜ **D3** — Change a score in Matches tab → verify it updates live in another browser tab
 ⬜ **D4** — Change hero title in Hero tab → verify Hero section updates on the page
 

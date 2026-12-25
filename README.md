@@ -11,13 +11,15 @@ The site delivers live match scores, real-time updates via Firebase, AI-generate
 - **Live Scores** — Real-time scoreboard with automatic updates pushed to every connected client via Firebase Realtime Database
 - **Match Timeline** — Per-match event feed (goals, cards, substitutions, commentary) updated live during play
 - **Match Statistics** — Possession, shots, and fouls displayed for each match
-- **AI Commentary** — Gemini AI generates contextual match commentary on demand
+- **Match Links** — Each match opens in a details view at a shareable `#/match/<id>` address; the browser Back button closes it
+- **AI Commentary** — Gemini AI generates a short match write-up on demand (see the API key note below)
 - **Fixtures & Results** — Full fixture list with status badges (Upcoming / Live / Finished) and final scores
+- **Group Standings** — Computed league tables per group and a top-scorers list, derived from the fixtures
 - **Match Highlights** — Embedded YouTube highlights for completed matches
 - **Team Rosters** — Squad cards with player photos, positions, and bios
 - **Sponsor Showcase** — Tiered sponsor display (Title / Platinum / Gold) with links
 - **Venue Information** — Stadium details with embedded Google Maps
-- **Admin Panel** — Password-protected command center for updating scores, match status, and events in real time
+- **Admin Panel** — Sign-in protected command center (Firebase Auth) with seven tabs: Tournament, Matches (scores, status, add/edit/delete matches, events and AI commentary), Teams (teams and players), Sponsors, Hero, Venue, and Social Links. Changes are written to Firebase and pushed to every open visitor
 - **Animated UI** — Smooth transitions and entrance animations via Motion (Framer Motion v12)
 - **Fully Responsive** — Mobile-first design built with Tailwind CSS 4
 
@@ -52,7 +54,7 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000). The full UI will render with sample data. The admin panel login will not work in demo mode (Firebase Auth is required for writes).
 
-> When Firebase **is** configured, the app switches automatically to live data from the database. No code changes needed — just add the `.env.local` file described below.
+> When Firebase **is** configured, the app switches automatically to live data from the database and **no sample data is shown**. Sample data is only used when Firebase is not configured, or when an admin turns on the "Sample data" toggle in the admin panel (this preference is stored in the browser's localStorage). No code changes needed — just add the `.env.local` file described below.
 
 ---
 
@@ -131,7 +133,9 @@ VITE_FIREBASE_APP_ID=1:123456789012:web:abc123...
 VITE_GEMINI_API_KEY=AIzaSy...
 ```
 
-> Get your Gemini API key from [aistudio.google.com/app/apikey](https://aistudio.google.com/app/apikey). It is optional — AI commentary will be disabled if not provided.
+> Get your Gemini API key from [aistudio.google.com/app/apikey](https://aistudio.google.com/app/apikey). It is optional — without it, the AI commentary feature returns an error.
+>
+> **Security note:** Gemini calls are made from the browser (`@google/genai`), so `VITE_GEMINI_API_KEY` is embedded in the built JavaScript and is visible to anyone who visits the site. Restrict the key in Google Cloud (HTTP referrer restriction and an API restriction to the Generative Language API) and set a spending limit. The Firebase config values are public by design; the security rules, not the key, protect the data.
 
 ### Step 7 — Seed the database
 
@@ -160,8 +164,9 @@ For safe local development that never touches your production database, use the 
 1. Copy the example env and enable the emulator flag:
 
 ```bash
-copy .env.local.example .env.local
-# edit .env.local and set VITE_USE_FIREBASE_EMULATOR=true
+copy .env.example .env.local
+# edit .env.local: fill in VITE_FIREBASE_API_KEY and VITE_FIREBASE_DATABASE_URL
+# (the app only connects to Firebase when both are set) and add VITE_USE_FIREBASE_EMULATOR=true
 ```
 
 2. Start the emulator + dev server:
@@ -231,10 +236,17 @@ The admin panel (Command Center) allows authorized users to manage the tournamen
 
 **What you can do:**
 
-- Change match status (Upcoming / Live / Finished)
-- Update home and away scores
-- Add match events (goals, cards, substitutions, commentary)
-- Manage teams, sponsors, and tournament metadata (if those tabs are implemented)
+The panel has seven tabs:
+
+- **Tournament** — name, edition, year, dates, and other tournament metadata
+- **Matches** — change match status (Upcoming / Live / Finished), update scores, add/edit/delete matches, add/edit/delete match events (goals, cards, substitutions, commentary), and generate or save AI commentary
+- **Teams** — add/edit/delete teams and their players
+- **Sponsors** — add/edit/delete sponsors and their tiers
+- **Hero** — hero title, badge, subtitle, and background image
+- **Venue** — venue name, address, map embed, and stadium label
+- **Social Links** — Facebook, Instagram, and X URLs
+
+The panel also has a "Sample data" toggle (see Demo Mode above).
 
 All changes write directly to Firebase and are broadcast in real time to every visitor currently on the site.
 

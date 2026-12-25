@@ -6,7 +6,7 @@ export default function Footer({ onAdminClick }: { onAdminClick?: () => void }) 
 
   return (
     <footer className="border-t border-line bg-surface pt-12 pb-safe">
-      <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-6 px-safe pb-8 text-center md:flex-row md:text-left">
+      <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-6 page-x pb-8 text-center md:flex-row md:text-left">
         <div className="flex items-center gap-3">
           <div className="w-8 h-8 rounded-full shrink-0 flex items-center justify-center border border-accent">
             <Trophy className="w-4 h-4 text-accent" />

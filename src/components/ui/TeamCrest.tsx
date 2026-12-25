@@ -19,7 +19,7 @@ export default function TeamCrest({ name, logo, size = 'md', className = '' }: T
   if (logo && logo !== failed) {
     return (
       <span className={box}>
-        <img src={logo} alt={name} className="size-full object-contain" referrerPolicy="no-referrer" onError={() => setFailed(logo)} />
+        <img src={logo} alt={name} loading="lazy" className="size-full object-contain" referrerPolicy="no-referrer" onError={() => setFailed(logo)} />
       </span>
     );
   }

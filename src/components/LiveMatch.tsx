@@ -37,7 +37,7 @@ export default function LiveMatch() {
   if (!match) {
     return (
       <section id="live" className="border-y border-line py-12 sm:py-20">
-        <div className="mx-auto max-w-7xl px-4 sm:px-8">
+        <div className="mx-auto max-w-7xl page-x">
           <SectionHeading title="Match centre" />
           <p className="text-sm text-muted">No matches have been published yet.</p>
         </div>
@@ -51,7 +51,7 @@ export default function LiveMatch() {
 
   return (
     <section id="live" className="border-y border-line py-12 sm:py-20">
-      <div className="mx-auto max-w-7xl px-4 sm:px-8">
+      <div className="mx-auto max-w-7xl page-x">
         <SectionHeading title={HEADINGS[match.status]} description={details} action={<StatusBadge status={match.status} />} />
 
         <div className={`grid gap-4 ${match.streamUrl ? 'lg:grid-cols-[1fr_24rem]' : 'mx-auto max-w-2xl'}`}>
@@ -87,8 +87,8 @@ export default function LiveMatch() {
             <div className="mt-6 border-t border-line pt-4">
               <h3 className="mb-3 font-display text-base font-semibold">Play by play</h3>
               {events.length > 0 ? (
-                <ul className="max-h-72 space-y-3 overflow-y-auto">
-                  {events.map(event => (
+                <ul className="space-y-3">
+                  {events.slice(-6).map(event => (
                     <li key={event.id} className="flex gap-3">
                       <span className="w-10 shrink-0 font-mono text-xs tabular-nums text-muted">{event.time}</span>
                       <div className="min-w-0 flex-1 break-words">

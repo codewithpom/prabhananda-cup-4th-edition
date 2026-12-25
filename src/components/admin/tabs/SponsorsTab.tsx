@@ -107,7 +107,7 @@ export default function SponsorsTab() {
                 {sponsor.logoUrl && <img src={sponsor.logoUrl} alt={sponsor.name} className="size-11 shrink-0 object-contain" />}
                 <div className="min-w-0 flex-1 basis-40">
                   <p className="break-words font-semibold">{sponsor.name}</p>
-                  <p className="break-all text-xs text-muted">{sponsor.tier}{sponsor.websiteUrl && ` · ${sponsor.websiteUrl}`}</p>
+                  <p className="truncate text-xs text-muted">{sponsor.tier}{sponsor.websiteUrl && ` · ${sponsor.websiteUrl}`}</p>
                 </div>
                 <div className="ml-auto flex gap-2">
                   <Button variant="secondary" aria-label={`Edit ${sponsor.name}`} onClick={() => startEdit(sponsor)}>
