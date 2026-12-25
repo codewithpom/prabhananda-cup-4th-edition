@@ -63,6 +63,20 @@ export async function addEvent(
   return newRef.key!;
 }
 
+export async function updateEvent(
+  matchId: string,
+  eventId: string,
+  updates: Record<string, unknown>,
+): Promise<void> {
+  if (!db) throw new Error('Firebase not configured');
+  await update(ref(db, `matches/${matchId}/events/${eventId}`), stripUndefined(updates));
+}
+
+export async function deleteEvent(matchId: string, eventId: string): Promise<void> {
+  if (!db) throw new Error('Firebase not configured');
+  await remove(ref(db, `matches/${matchId}/events/${eventId}`));
+}
+
 export async function upsertTeam(
   team: Record<string, unknown> & { id: string },
 ): Promise<void> {

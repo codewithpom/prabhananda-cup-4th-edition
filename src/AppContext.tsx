@@ -2,7 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useRef, ReactNod
 import { User } from 'firebase/auth';
 import { ref, onValue } from 'firebase/database';
 import { Team, Match, Sponsor, TournamentMeta, HeroContent, VenueInfo, SocialLinks } from './types';
-import { subscribeToTournamentData, updateMatch as dbUpdateMatch, addMatch as dbAddMatch, deleteMatch as dbDeleteMatch, addEvent as dbAddEvent, upsertTeam as dbUpsertTeam, deleteTeam as dbDeleteTeam, upsertSponsor as dbUpsertSponsor, deleteSponsor as dbDeleteSponsor, updateTournamentMeta as dbUpdateTournamentMeta, updateHeroContent as dbUpdateHeroContent, updateVenueInfo as dbUpdateVenueInfo, updateSocialLinks as dbUpdateSocialLinks } from './services/db';
+import { subscribeToTournamentData, updateMatch as dbUpdateMatch, addMatch as dbAddMatch, deleteMatch as dbDeleteMatch, addEvent as dbAddEvent, updateEvent as dbUpdateEvent, deleteEvent as dbDeleteEvent, upsertTeam as dbUpsertTeam, deleteTeam as dbDeleteTeam, upsertSponsor as dbUpsertSponsor, deleteSponsor as dbDeleteSponsor, updateTournamentMeta as dbUpdateTournamentMeta, updateHeroContent as dbUpdateHeroContent, updateVenueInfo as dbUpdateVenueInfo, updateSocialLinks as dbUpdateSocialLinks } from './services/db';
 import { signIn as authSignIn, signOut as authSignOut, onAuthChange } from './services/auth';
 import { transformTeams, transformMatches, transformSponsors, transformTournamentMeta, transformHeroContent, transformVenueInfo } from './utils/firebaseTransform';
 import { TEAMS, FIXTURES, SPONSORS, SOCIAL_LINKS } from './data';
@@ -31,6 +31,8 @@ interface AppContextType {
   addMatch: (match: Omit<Match, 'id' | 'homeTeam' | 'awayTeam'> & { homeTeamId: string; awayTeamId: string }) => Promise<void>;
   deleteMatch: (matchId: string) => Promise<void>;
   addEvent: (matchId: string, event: Omit<import('./types').PlayEvent, 'id'>) => Promise<void>;
+  updateEvent: (matchId: string, eventId: string, updates: Record<string, unknown>) => Promise<void>;
+  deleteEvent: (matchId: string, eventId: string) => Promise<void>;
   upsertTeam: (team: Team) => Promise<void>;
   deleteTeam: (teamId: string) => Promise<void>;
   upsertSponsor: (sponsor: Sponsor) => Promise<void>;
@@ -260,6 +262,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
     await dbAddEvent(matchId, event as Record<string, unknown>);
   };
 
+  // null in updates clears a field (e.g. the scorer).
+  const updateEvent = async (matchId: string, eventId: string, updates: Record<string, unknown>) => {
+    assertWritable(useDummyData);
+    await dbUpdateEvent(matchId, eventId, updates);
+  };
+
+  const deleteEvent = async (matchId: string, eventId: string) => {
+    assertWritable(useDummyData);
+    await dbDeleteEvent(matchId, eventId);
+  };
+
   const upsertTeam = async (team: Team) => {
     assertWritable(useDummyData);
     const { roster, ...teamData } = team;
@@ -314,7 +327,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       adminUser, authError,
       useDummyData, setUseDummyData,
       signIn, signOut,
-      updateMatch, addMatch, deleteMatch, addEvent,
+      updateMatch, addMatch, deleteMatch, addEvent, updateEvent, deleteEvent,
       upsertTeam, deleteTeam,
       upsertSponsor, deleteSponsor,
       updateTournamentMeta, updateHeroContent, updateVenueInfo, updateSocialLinks,

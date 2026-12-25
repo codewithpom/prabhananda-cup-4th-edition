@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Trash2, Plus, X, ChevronDown, ChevronUp } from 'lucide-react';
+import { Trash2, Pencil, Plus, X, ChevronDown, ChevronUp } from 'lucide-react';
 import { useAppContext } from '../../../AppContext';
 import { Team, Player } from '../../../types';
 import Button from '../../ui/Button';
@@ -24,6 +24,7 @@ export default function TeamsTab() {
   const [newPlayerForms, setNewPlayerForms] = useState<Record<string, Omit<Player, 'id'>>>({});
   const [editForm, setEditForm] = useState<TeamForm>(EMPTY_TEAM);
   const [editingTeamId, setEditingTeamId] = useState<string | null>(null);
+  const [editingPlayer, setEditingPlayer] = useState<{ teamId: string; player: Player } | null>(null);
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [tried, setTried] = useState<string | null>(null); // which form was submitted incomplete
@@ -70,6 +71,18 @@ export default function TeamsTab() {
     }
   };
 
+  const handleSavePlayer = async (e: React.FormEvent, team: Team) => {
+    e.preventDefault();
+    if (!editingPlayer) return;
+    const { player } = editingPlayer;
+    if (!player.name.trim()) return setTried('player-edit');
+    const roster = (team.roster || []).map(p => (p.id === player.id ? player : p));
+    if (await save('the player', () => upsertTeam({ ...team, roster }))) {
+      setEditingPlayer(null);
+      setTried(null);
+    }
+  };
+
   const handleDeletePlayer = async (team: Team, player: Player) => {
     if (!confirm(`Delete player ${player.name}? This cannot be undone.`)) return;
     const roster = (team.roster || []).filter(p => p.id !== player.id);
@@ -83,6 +96,17 @@ export default function TeamsTab() {
         {GROUPS.map(g => <option key={g} value={g}>Group {g}</option>)}
       </Field>
       <Field label="Logo URL" type="url" value={form.logo} placeholder="https://..." onChange={e => setForm(f => ({ ...f, logo: e.target.value }))} />
+    </>
+  );
+
+  const playerFields = (form: Omit<Player, 'id'>, change: (changes: Partial<Player>) => void, formId: string) => (
+    <>
+      <Field label="Player name" value={form.name} required error={tried === formId && !form.name.trim() ? 'Player name is required' : undefined} onChange={e => change({ name: e.target.value })} />
+      <Field as="select" label="Position" value={form.position} onChange={e => change({ position: e.target.value as Player['position'] })}>
+        {POSITIONS.map(p => <option key={p} value={p}>{p}</option>)}
+      </Field>
+      <Field label="Photo URL (optional)" type="url" value={form.photo} onChange={e => change({ photo: e.target.value })} />
+      <Field label="Short bio (optional)" value={form.bio} onChange={e => change({ bio: e.target.value })} />
     </>
   );
 
@@ -152,13 +176,24 @@ export default function TeamsTab() {
 
               {isExpanded && (
                 <div className="space-y-3 border-t border-line pt-3">
-                  {(team.roster || []).map(player => (
+                  {(team.roster || []).map(player => editingPlayer?.teamId === team.id && editingPlayer.player.id === player.id ? (
+                    <form key={player.id} onSubmit={e => handleSavePlayer(e, team)} onInvalid={() => setTried('player-edit')} className="space-y-3 rounded-md border border-line p-3">
+                      {playerFields(editingPlayer.player, changes => setEditingPlayer(current => current && { ...current, player: { ...current.player, ...changes } }), 'player-edit')}
+                      <div className="flex flex-wrap gap-2">
+                        <Button type="submit" disabled={saving}>{saving ? 'Saving...' : 'Save player'}</Button>
+                        <Button variant="secondary" onClick={() => setEditingPlayer(null)}>Cancel edit</Button>
+                      </div>
+                    </form>
+                  ) : (
                     <div key={player.id} className="flex items-center gap-3">
                       {player.photo && <img src={player.photo} alt={player.name} className="size-11 shrink-0 rounded-full object-cover" />}
                       <div className="min-w-0 flex-1">
                         <p className="break-words text-sm font-semibold">{player.name}</p>
                         <p className="text-xs text-muted">{player.position}</p>
                       </div>
+                      <Button variant="secondary" aria-label={`Edit ${player.name}`} onClick={() => { setTried(null); setEditingPlayer({ teamId: team.id, player }); }}>
+                        <Pencil aria-hidden="true" size={16} />
+                      </Button>
                       <Button variant="danger" aria-label={`Delete ${player.name}`} disabled={saving} onClick={() => handleDeletePlayer(team, player)}>
                         <Trash2 aria-hidden="true" size={16} />
                       </Button>
@@ -167,12 +202,7 @@ export default function TeamsTab() {
                   {(team.roster || []).length === 0 && <p className="text-sm text-muted">No players added yet</p>}
 
                   <form onSubmit={e => handleAddPlayer(e, team)} onInvalid={() => setTried(team.id)} className="space-y-3 border-t border-line pt-3">
-                    <Field label="Player name" value={playerForm.name} required error={tried === team.id && !playerForm.name.trim() ? 'Player name is required' : undefined} onChange={e => editPlayer({ name: e.target.value })} />
-                    <Field as="select" label="Position" value={playerForm.position} onChange={e => editPlayer({ position: e.target.value as Player['position'] })}>
-                      {POSITIONS.map(p => <option key={p} value={p}>{p}</option>)}
-                    </Field>
-                    <Field label="Photo URL (optional)" type="url" value={playerForm.photo} onChange={e => editPlayer({ photo: e.target.value })} />
-                    <Field label="Short bio (optional)" value={playerForm.bio} onChange={e => editPlayer({ bio: e.target.value })} />
+                    {playerFields(playerForm, editPlayer, team.id)}
                     <Button type="submit" variant="secondary" className="w-full" disabled={saving}>{saving ? 'Saving...' : 'Add to roster'}</Button>
                   </form>
                 </div>

@@ -4,6 +4,7 @@ import Hero from './components/Hero';
 import LiveMatch from './components/LiveMatch';
 import Teams from './components/Teams';
 import Fixtures from './components/Fixtures';
+import Standings from './components/Standings';
 import MatchHighlights from './components/MatchHighlights';
 import Sponsors from './components/Sponsors';
 import Location from './components/Location';
@@ -19,7 +20,7 @@ function LoadingScreen() {
     <div className="min-h-screen bg-[#0A0A0B] flex items-center justify-center">
       <div className="flex flex-col items-center gap-4">
         <div className="w-8 h-8 border-2 border-yellow-500 border-t-transparent rounded-full animate-spin" />
-        <span className="text-[10px] font-mono uppercase tracking-widest text-white/30">Loading tournament data...</span>
+        <span className="text-sm text-muted">Loading tournament data...</span>
       </div>
     </div>
   );
@@ -41,6 +42,7 @@ function AppContent({ showAdmin, setShowAdmin }: { showAdmin: boolean; setShowAd
       <Hero />
       <LiveMatch />
       <Fixtures />
+      <Standings />
       <MatchHighlights />
       <Teams />
       <Sponsors />

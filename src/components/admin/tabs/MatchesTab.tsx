@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { Trash2, Plus, Minus, X, Sparkles, ChevronDown, ChevronUp } from 'lucide-react';
+import { Trash2, Pencil, Plus, Minus, X, Sparkles, ChevronDown, ChevronUp } from 'lucide-react';
 import { useAppContext } from '../../../AppContext';
-import { Match, PlayEvent } from '../../../types';
+import { Match, PlayEvent, Team } from '../../../types';
 import { generateMatchCommentary } from '../../../services/gemini';
 import { buildStats } from '../../../utils/payload';
 import Button from '../../ui/Button';
@@ -50,6 +50,45 @@ type Draft = {
   awayTeamTbd?: boolean;
 };
 
+type EventForm = Omit<PlayEvent, 'id'>;
+
+/** Only goals carry a scorer; other types never add or keep a playerId. */
+function toEventPayload({ teamId, playerId, ...rest }: EventForm): EventForm {
+  if (rest.type !== 'Goal') return rest;
+  return { ...rest, ...(teamId && { teamId }), ...(teamId && playerId && { playerId }) };
+}
+
+function EventFields({ form, sides, minuteError, descriptionError, onChange }: {
+  form: EventForm;
+  sides: Team[];
+  minuteError?: string;
+  descriptionError?: string;
+  onChange: (changes: Partial<EventForm>) => void;
+}) {
+  const roster = sides.find(t => t.id === form.teamId)?.roster ?? [];
+  return (
+    <>
+      <Field label="Minute" required value={form.time} placeholder="45'" error={minuteError} onChange={e => onChange({ time: e.target.value })} />
+      <Field as="select" label="Event type" value={form.type} onChange={e => onChange({ type: e.target.value as PlayEvent['type'] })}>
+        {EVENT_TYPES.map(type => <option key={type}>{type}</option>)}
+      </Field>
+      {form.type === 'Goal' && (
+        <>
+          <Field as="select" label="Scoring team (optional)" value={form.teamId ?? ''} onChange={e => onChange({ teamId: e.target.value || undefined, playerId: undefined })}>
+            <option value="">Not specified</option>
+            {sides.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+          </Field>
+          <Field as="select" label="Scorer (optional)" disabled={!form.teamId} value={form.playerId ?? ''} onChange={e => onChange({ playerId: e.target.value || undefined })}>
+            <option value="">Not specified</option>
+            {roster.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </Field>
+        </>
+      )}
+      <Field className="sm:col-span-2" label="Description" required value={form.description} error={descriptionError} onChange={e => onChange({ description: e.target.value })} />
+    </>
+  );
+}
+
 /** Converts youtube watch / live / youtu.be links to embed URLs; anything else is returned trimmed. */
 function toEmbedUrl(value: string): string {
   const trimmed = value.trim();
@@ -68,9 +107,10 @@ function toEmbedUrl(value: string): string {
 }
 
 export default function MatchesTab() {
-  const { fixtures, teams, updateMatch, addMatch, deleteMatch, addEvent } = useAppContext();
+  const { fixtures, teams, updateMatch, addMatch, deleteMatch, addEvent, updateEvent, deleteEvent } = useAppContext();
   const [expandedMatchId, setExpandedMatchId] = useState<string | null>(null);
   const [eventForms, setEventForms] = useState<Record<string, Omit<PlayEvent, 'id'>>>({});
+  const [editingEvent, setEditingEvent] = useState<{ matchId: string; id: string; form: EventForm } | null>(null);
   const [showAddMatch, setShowAddMatch] = useState(false);
   const [addForm, setAddForm] = useState(EMPTY_MATCH);
   const [aiState, setAiState] = useState<Record<string, { loading: boolean; result: string; saved: boolean }>>({});
@@ -171,8 +211,28 @@ export default function MatchesTab() {
     const form = eventForms[matchId] || EMPTY_EVENT;
     if (!form.time || !form.description) return setTried(matchId);
     setTried(null);
-    if (await attempt('the event', () => addEvent(matchId, form))) {
+    if (await attempt('the event', () => addEvent(matchId, toEventPayload(form)))) {
       setEventForms(prev => ({ ...prev, [matchId]: EMPTY_EVENT }));
+    }
+  };
+
+  const handleSaveEvent = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingEvent) return;
+    const { matchId, id, form } = editingEvent;
+    if (!form.time || !form.description) return setTried('event-edit');
+    setTried(null);
+    const updates: Record<string, unknown> = { ...toEventPayload(form) };
+    // null clears what was stored before; other types keep their teamId.
+    updates.playerId ??= null;
+    if (form.type === 'Goal') updates.teamId ??= null;
+    if (await attempt('the event', () => updateEvent(matchId, id, updates))) setEditingEvent(null);
+  };
+
+  const handleDeleteEvent = async (matchId: string, event: PlayEvent) => {
+    if (!confirm(`Delete the ${event.type} event at ${event.time}? This cannot be undone.`)) return;
+    if (await attempt('the deletion', () => deleteEvent(matchId, event.id))) {
+      setEditingEvent(current => (current?.matchId === matchId && current.id === event.id ? null : current));
     }
   };
 
@@ -278,6 +338,10 @@ export default function MatchesTab() {
             name: teams.find(t => t.id === match[`${side}Team`].id)?.name ?? match[`${side}Team`].name,
           }));
           const title = `${sides[0].name} v ${sides[1].name}`;
+          const eventTeams = (['home', 'away'] as const).map(side => {
+            const team = match[`${side}Team`];
+            return teams.find(t => t.id === team.id) ?? team;
+          });
 
           return (
             <div key={match.id} className={`${CARD} space-y-4`}>
@@ -359,11 +423,35 @@ export default function MatchesTab() {
                     <div>
                       <h4 className="mb-2 font-display font-semibold">Match events</h4>
                       <ul className="space-y-2">
-                        {match.events.map(ev => (
-                          <li key={ev.id} className="flex flex-wrap gap-x-3 text-sm">
-                            <span className="font-mono tabular-nums">{ev.time}</span>
-                            <span className="font-semibold">{ev.type}</span>
-                            <span className="min-w-0 break-words text-muted">{ev.description}</span>
+                        {match.events.map(ev => editingEvent?.matchId === match.id && editingEvent.id === ev.id ? (
+                          <li key={ev.id}>
+                            <form onSubmit={handleSaveEvent} onInvalid={() => setTried('event-edit')} className="grid grid-cols-1 gap-3 rounded-md border border-line p-3 sm:grid-cols-2">
+                              <EventFields
+                                form={editingEvent.form}
+                                sides={eventTeams}
+                                minuteError={missing('event-edit', editingEvent.form.time, 'Minute')}
+                                descriptionError={missing('event-edit', editingEvent.form.description, 'Description')}
+                                onChange={changes => setEditingEvent(current => current && { ...current, form: { ...current.form, ...changes } })}
+                              />
+                              <div className="flex flex-wrap gap-2 sm:col-span-2">
+                                <Button type="submit">Save event</Button>
+                                <Button variant="secondary" onClick={() => setEditingEvent(null)}>Cancel edit</Button>
+                              </div>
+                            </form>
+                          </li>
+                        ) : (
+                          <li key={ev.id} className="flex items-center gap-2 text-sm">
+                            <div className="flex min-w-0 flex-1 flex-wrap gap-x-3">
+                              <span className="font-mono tabular-nums">{ev.time}</span>
+                              <span className="font-semibold">{ev.type}</span>
+                              <span className="min-w-0 break-words text-muted">{ev.description}</span>
+                            </div>
+                            <Button variant="secondary" aria-label={`Edit event ${ev.time} ${ev.type}`} onClick={() => { const { id, ...form } = ev; setTried(null); setEditingEvent({ matchId: match.id, id, form }); }}>
+                              <Pencil aria-hidden="true" size={16} />
+                            </Button>
+                            <Button variant="danger" aria-label={`Delete event ${ev.time} ${ev.type}`} onClick={() => handleDeleteEvent(match.id, ev)}>
+                              <Trash2 aria-hidden="true" size={16} />
+                            </Button>
                           </li>
                         ))}
                       </ul>
@@ -378,11 +466,13 @@ export default function MatchesTab() {
                       ))}
                     </div>
                     <form onSubmit={e => handleAddEvent(match.id, e)} onInvalid={() => setTried(match.id)} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      <Field label="Minute" required value={eventForm.time} placeholder="45'" error={missing(match.id, eventForm.time, 'Minute')} onChange={e => editEvent({ time: e.target.value })} />
-                      <Field as="select" label="Event type" value={eventForm.type} onChange={e => editEvent({ type: e.target.value as PlayEvent['type'] })}>
-                        {EVENT_TYPES.map(type => <option key={type}>{type}</option>)}
-                      </Field>
-                      <Field className="sm:col-span-2" label="Description" required value={eventForm.description} error={missing(match.id, eventForm.description, 'Description')} onChange={e => editEvent({ description: e.target.value })} />
+                      <EventFields
+                        form={eventForm}
+                        sides={eventTeams}
+                        minuteError={missing(match.id, eventForm.time, 'Minute')}
+                        descriptionError={missing(match.id, eventForm.description, 'Description')}
+                        onChange={editEvent}
+                      />
                       <Button type="submit" className="sm:col-span-2 sm:justify-self-start">Add event</Button>
                     </form>
                   </div>
